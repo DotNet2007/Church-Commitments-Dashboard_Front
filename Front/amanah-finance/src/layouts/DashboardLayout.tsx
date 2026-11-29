@@ -53,9 +53,10 @@ export default function DashboardLayout() {
         "/expenses": "المصروفات",
         "/reports": "التقارير المالية",
         "/audit-logs": "سجل العمليات",
+        "/admin/organizations": "إدارة المؤسسات",
         "/settings": "الإعدادات",
       } as Record<string, string>
-    )[location.pathname] ?? "أمانة";
+    )[location.pathname] ?? (location.pathname.startsWith("/admin/") ? "إدارة المؤسسات" : "أمانة");
 
   useEffect(() => {
     localStorage.setItem("amanah-theme", theme);

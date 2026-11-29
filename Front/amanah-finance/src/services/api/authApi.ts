@@ -3,6 +3,7 @@ import { apiRequest } from "./api";
 export interface AuthUser {
   id: number;
   username: string;
+  isDev: boolean;
   organization?: {
     id: number;
     code: string;

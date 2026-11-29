@@ -13,6 +13,7 @@ import {
   UserPlus,
   TrendingUp,
   TrendingDown,
+  Building2,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
@@ -23,7 +24,7 @@ type SidebarProps = {
 };
 
 export default function Sidebar({ mobileNav, onClose }: SidebarProps) {
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const navigate = useNavigate();
   const nav = [
     { to: "/dashboard", label: "لوحة التحكم", icon: LayoutDashboard },
@@ -33,7 +34,6 @@ export default function Sidebar({ mobileNav, onClose }: SidebarProps) {
     { to: "/revenues", label: "الإيرادات", icon: TrendingUp },
     { to: "/expenses", label: "المصروفات", icon: TrendingDown },
     // { to: "/reports", label: "التقارير المالية", icon: FileText },
-    { to: "/audit-logs", label: "سجل العمليات", icon: History },
     { to: "/add-member", label: "إضافة عضو جديد", icon: UserPlus },
   ];
 
@@ -80,6 +80,36 @@ export default function Sidebar({ mobileNav, onClose }: SidebarProps) {
             </NavLink>
           ))}
         </nav>
+
+        {user?.isDev === true && (
+          <section className="developer-nav-section" aria-label="Is Developer">
+            <div className="workspace-label">Is Developer</div>
+            <nav className="nav-list">
+              <NavLink
+                to="/admin/organizations"
+                onClick={onClose}
+                className={({ isActive }) =>
+                  `nav-item ${isActive ? "active" : ""}`
+                }
+              >
+                <Building2 size={17} />
+                <span>إدارة المؤسسات</span>
+              </NavLink>
+
+              <NavLink
+                to="/audit-logs"
+                onClick={onClose}
+                className={({ isActive }) =>
+                  `nav-item ${isActive ? "active" : ""}`
+                }
+              >
+                <History size={17} />
+                <span>سجل العمليات</span>
+              </NavLink>
+            </nav>
+          </section>
+        )}
+
         <div className="sidebar-bottom">
           <div className="workspace-label tools-label">أدوات النظام</div>
 

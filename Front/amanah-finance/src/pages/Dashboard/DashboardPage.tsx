@@ -604,6 +604,12 @@ export default function DashboardPage({
   const [error, setError] = useState("");
   const [retryCount, setRetryCount] = useState(0);
 
+  // The dashboard defaults to the current calendar month.
+  const currentMonthLabel = new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    year: "numeric",
+  }).format(new Date());
+
   useEffect(() => {
     let ignore = false;
 
@@ -778,7 +784,7 @@ export default function DashboardPage({
               <CalendarDays size={15} />
               {Object.keys(appliedDates).length > 0
                 ? "مسح التواريخ المختارة"
-                : "الفترة المحددة"}
+                : currentMonthLabel}
             </button>
 
             <button className="button button-primary" onClick={onAddPayment}>

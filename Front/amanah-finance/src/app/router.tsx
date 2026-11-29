@@ -19,6 +19,7 @@ const RevenuesRoute = lazy(() => import("../pages/Transactions/RevenuesRoute"));
 // const ReportsPage = lazy(() => import("../pages/Reports/ReportsPage"));
 const AuditLogsPage = lazy(() => import("../pages/AuditLogs/AuditLogsPage"));
 const AddMemberPage = lazy(() => import("../pages/AddMember/AddMemberPage"));
+const AdminModulePage = lazy(() => import("../pages/Admin/AdminModulePage"));
 function PageLoader() {
   return (
     <div className="flex min-h-[50vh] items-center justify-center">
@@ -29,6 +30,13 @@ function PageLoader() {
 
 function LazyPage({ children }: { children: React.ReactNode }) {
   return <Suspense fallback={<PageLoader />}>{children}</Suspense>;
+}
+
+
+function DevOnlyRoute({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+
+  return user?.isDev ? <>{children}</> : <Navigate to="/dashboard" replace />;
 }
 
 function LoginEntry() {
@@ -118,11 +126,37 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: "admin/organizations",
+            element: (
+              <DevOnlyRoute>
+                <LazyPage><AdminModulePage view="organizations" /></LazyPage>
+              </DevOnlyRoute>
+            ),
+          },
+          {
+            path: "admin/organizations/:organizationId",
+            element: (
+              <DevOnlyRoute>
+                <LazyPage><AdminModulePage view="organization" /></LazyPage>
+              </DevOnlyRoute>
+            ),
+          },
+          {
+            path: "admin/users/:userId",
+            element: (
+              <DevOnlyRoute>
+                <LazyPage><AdminModulePage view="user" /></LazyPage>
+              </DevOnlyRoute>
+            ),
+          },
+          {
             path: "audit-logs",
             element: (
-              <LazyPage>
-                <AuditLogsPage />
-              </LazyPage>
+              <DevOnlyRoute>
+                <LazyPage>
+                  <AuditLogsPage />
+                </LazyPage>
+              </DevOnlyRoute>
             ),
           },
            {

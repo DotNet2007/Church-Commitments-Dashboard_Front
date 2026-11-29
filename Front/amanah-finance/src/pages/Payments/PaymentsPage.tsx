@@ -16,6 +16,7 @@ import {
 import { moneyToCents, centsToMoney } from "../../services/api/commitmentsApi";
 import { toast } from "sonner";
 import PageTitle from "../../components/common/PageTitle";
+import { getMembers, type MemberRecord } from "../../services/api/membersApi";
 import { money } from "../../utils/formatters";
 import {
   getPayments,
@@ -28,6 +29,7 @@ import {
 
 export default function PaymentsPage({ onAdd }: { onAdd: () => void }) {
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [membersById, setMembersById] = useState<Record<number, MemberRecord>>({});
   const [page, setPage] = useState(1);
   const [limit] = useState(10);
 
@@ -61,6 +63,34 @@ export default function PaymentsPage({ onAdd }: { onAdd: () => void }) {
       clearTimeout(timer);
     };
   }, [search]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadMembers = async () => {
+      try {
+        const members = await getMembers();
+        if (!cancelled) {
+          setMembersById(
+            Object.fromEntries(members.map((member) => [member.Id, member])),
+          );
+        }
+      } catch (error) {
+        if (!cancelled) {
+          toast.error(
+            error instanceof Error
+              ? `تعذر تحميل تواريخ بداية الالتزام: ${error.message}`
+              : "تعذر تحميل تواريخ بداية الالتزام",
+          );
+        }
+      }
+    };
+
+    void loadMembers();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -126,6 +156,28 @@ const totalAmount = centsToMoney(totalAmountCents);
       month: "long",
       year: "numeric",
     }).format(new Date(date));
+
+  const getCommitmentStartDate = (payment: PaymentRecord) => {
+    const member = membersById[payment.MemberId];
+    const commitments = member?.Commitments ?? [];
+    if (commitments.length === 0) return "—";
+
+    const allocatedCommitmentIds = new Set(
+      (payment.Allocations ?? []).map((allocation) => allocation.CommitmentId),
+    );
+
+    const linkedCommitments = commitments
+      .filter((commitment) => allocatedCommitmentIds.has(commitment.Id))
+      .sort((a, b) => a.EffectiveFrom.localeCompare(b.EffectiveFrom));
+
+    const commitment =
+      linkedCommitments[0] ??
+      [...commitments].sort((a, b) =>
+        b.EffectiveFrom.localeCompare(a.EffectiveFrom),
+      )[0];
+
+    return commitment ? formatDate(commitment.EffectiveFrom) : "—";
+  };
 
   const getPaymentMethod = (method: string) => {
     switch (method) {
@@ -316,11 +368,11 @@ const totalAmount = centsToMoney(totalAmountCents);
               <thead>
                 <tr>
                   <th>اسم العضو</th>
-                  <th>المبلغ</th>
-                  <th >تاريخ الدفع</th>
-                  <th>طريقة الدفع</th>
-                  <th>رقم الإيصال</th>
-                  <th>الإجراءات</th>
+                  <th className="payment-centered-cell">المبلغ</th>
+                  <th className="payment-centered-cell">تاريخ بداية الالتزام</th>
+                  <th className="payment-centered-cell">طريقة الدفع</th>
+                  <th className="payment-centered-cell">رقم الإيصال</th>
+                  <th className="actions-column payment-centered-cell">الإجراءات</th>
                 </tr>
               </thead>
 
@@ -344,21 +396,22 @@ const totalAmount = centsToMoney(totalAmountCents);
                         <strong>{payment.Member?.FullName ?? "—"}</strong>
                       </td>
 
-                      <td className="amount-cell">
+                      <td className="amount-cell payment-centered-cell">
                         {money(Number(payment.Amount))}
                       </td>
 
-                      <td className="font-bold text-[#554A61]">{formatDate(payment.PaymentDate)}</td>
+                      <td className="font-bold text-[#554A61] payment-centered-cell">{getCommitmentStartDate(payment)}</td>
 
-                      <td>
+                      <td className="payment-centered-cell payment-method-cell">
                         {getPaymentMethod(payment.PaymentMethod)}
                       </td>
 
-                      <td className="id-cell">
+                      <td className="id-cell payment-centered-cell">
                         {payment.ReceiptNumber}
                       </td>
 
-                      <td>
+                      <td className="actions-column payment-centered-cell">
+                        <div className="payment-row-actions">
                         <button
                           type="button"
                           className="row-action"
@@ -367,7 +420,7 @@ const totalAmount = centsToMoney(totalAmountCents);
                             openPaymentDetails(payment.Id)
                           }
                         >
-                          <Eye size={14} />
+                          <Eye size={16} />
                         </button>
 
                         <button
@@ -377,7 +430,7 @@ const totalAmount = centsToMoney(totalAmountCents);
                           onClick={() => openPaymentEditor(payment)}
                           disabled={deletingPaymentId === payment.Id}
                         >
-                          <Pencil size={14} />
+                          <Pencil size={16} />
                         </button>
                         <button
                           type="button"
@@ -386,8 +439,9 @@ const totalAmount = centsToMoney(totalAmountCents);
                           onClick={() => void handleDeletePayment(payment)}
                           disabled={deletingPaymentId === payment.Id}
                         >
-                          <Trash2 size={14} />
+                          <Trash2 size={16} />
                         </button>
+                        </div>
                       </td>
                     </tr>
                   ))

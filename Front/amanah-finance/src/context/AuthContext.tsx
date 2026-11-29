@@ -54,7 +54,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     getCurrentUser()
       .then((currentUser) => {
         if (active) {
-          setUser(currentUser);
+          // Authorization flags must come from the authenticated profile,
+          // never from a locally stored value.
+          setUser({
+            ...currentUser,
+            isDev: currentUser.isDev === true,
+          });
         }
       })
       .catch((error: unknown) => {
@@ -90,7 +95,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       clearStoredToken();
-
       const storage = remember ? localStorage : sessionStorage;
 
       storage.setItem("accessToken", response.accessToken);
@@ -98,7 +102,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const currentUser = await getCurrentUser();
 
-        setUser(currentUser);
+        setUser({
+          ...currentUser,
+          // The login response explicitly includes isDev; preserve it if /auth/me omits it.
+          isDev:
+            typeof currentUser.isDev === "boolean"
+              ? currentUser.isDev
+              : response.user.isDev,
+        });
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
           clearStoredToken();

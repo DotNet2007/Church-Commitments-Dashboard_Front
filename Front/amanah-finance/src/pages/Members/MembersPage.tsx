@@ -99,12 +99,12 @@ export default function MembersPage({
                 <tr>
                   {/* <th>المعرف</th> */}
                   <th>اسم العضو</th>
-                  <th>رقم الهاتف</th>
-                  <th>تاريخ الانضمام</th>
-                  <th>قيمة الالتزام لكل فترة</th>
-                  <th>الحالة</th>
-                  <th>ملاحظات</th>
-                  <th>الإجراءات</th>
+                  <th className="members-centered-cell">رقم الهاتف</th>
+                  <th className="members-centered-cell">تاريخ الانضمام</th>
+                  <th className="members-centered-cell">قيمة الالتزام لكل فترة</th>
+                  <th className="members-centered-cell">الحالة</th>
+                  <th className="members-centered-cell">ملاحظات</th>
+                  <th className="actions-column members-centered-cell">الإجراءات</th>
                 </tr>
               </thead>
               <tbody>
@@ -173,9 +173,9 @@ const isUpcoming = !activeNow && !!upcoming && current === upcoming;
                           <strong>{member.FullName}</strong>
                         </button>
                       </td>
-                      <td>{member.Phone || "—"}</td>
-                      <td>{date(member.JoiningDate)}</td>
-                      {/* <td className="amount-cell">
+                      <td className="members-centered-cell">{member.Phone || "—"}</td>
+                      <td className="members-centered-cell">{date(member.JoiningDate)}</td>
+                      {/* <td className="amount-cell members-centered-cell">
                         {current ? (
                           <>
                             <strong>{money(current.AmountPerPeriod)}</strong>
@@ -207,7 +207,7 @@ const isUpcoming = !activeNow && !!upcoming && current === upcoming;
     "—"
   )}
 </td>
-                      <td>
+                      <td className="members-centered-cell">
                         <span
                           className={`status ${member.IsClosed ? "status-late" : "status-paid"}`}
                         >
@@ -215,9 +215,9 @@ const isUpcoming = !activeNow && !!upcoming && current === upcoming;
                           {member.IsClosed ? "مغلق" : "نشط"}
                         </span>
                       </td>
-                      <td>{member.Notes || "—"}</td>
-                      <td>
-                        <div className="flex items-center gap-2">
+                      <td className="members-centered-cell">{member.Notes || "—"}</td>
+                      <td className="actions-column members-centered-cell">
+                        <div className="flex items-center justify-center gap-2">
                           <button
                             type="button"
                             className="icon-button member-edit-button"
