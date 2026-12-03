@@ -9,19 +9,20 @@ import {
 } from "lucide-react";
 import type { CommitmentPreviewResponse } from "../../services/api/commitmentsApi";
 
+import { useLanguage } from "../../context/LanguageContext";
 type Loose = Record<string, unknown>;
 
-const money = (value: unknown) =>
+const money = (value: unknown, currencyLabel: string) =>
   `${Number(value ?? 0).toLocaleString("en-US", {
     maximumFractionDigits: 2,
-  })} ج.م`;
+  })} ${currencyLabel}`;
 
 const isoDate = /^\d{4}-\d{2}-\d{2}/;
 
-const dateLabel = (value: unknown) => {
+const dateLabel = (value: unknown, locale: string) => {
   if (typeof value !== "string" || !isoDate.test(value)) return "—";
   const [y, m, d] = value.slice(0, 10).split("-").map(Number);
-  return new Intl.DateTimeFormat("ar-EG", {
+  return new Intl.DateTimeFormat(locale, {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -48,11 +49,16 @@ const fieldLabels: Record<string, string> = {
   id: "المعرف",
 };
 
+const getCurrentLocale = () =>
+  document.documentElement.lang === "en" ? "en-US" : "ar-EG";
+const getCurrentCurrencyLabel = () =>
+  document.documentElement.lang === "en" ? "EGP" : "ج.م";
+
 const formatField = (key: string, value: unknown) => {
   if (value === null || value === undefined || value === "") return "—";
-  if (typeof value === "string" && isoDate.test(value)) return dateLabel(value);
+  if (typeof value === "string" && isoDate.test(value)) return dateLabel(value, getCurrentLocale());
   if (key.toLowerCase().includes("amount") && !Number.isNaN(Number(value))) {
-    return money(value);
+    return money(value, getCurrentCurrencyLabel());
   }
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
@@ -124,6 +130,9 @@ export default function CommitmentPreviewReview({
 }: {
   preview: CommitmentPreviewResponse;
 }) {
+  const { language, t } = useLanguage();
+  const dateLocale = language === "ar" ? "ar-EG" : "en-US";
+  const currencyLabel = t("ج.م");
   const p = preview as unknown as Loose;
   const summary = (p.summary ?? {}) as Loose;
   const periods = (p.affectedPeriods ?? []) as Loose[];
@@ -136,8 +145,8 @@ export default function CommitmentPreviewReview({
   const changeTone = change > 0 ? "up" : change < 0 ? "down" : "neutral";
   const changeText =
     change === 0
-      ? money(0)
-      : `${change > 0 ? "+" : "−"}${money(Math.abs(change))}`;
+      ? money(0, currencyLabel)
+      : `${change > 0 ? "+" : "−"}${money(Math.abs(change), currencyLabel)}`;
 
   const hasPaymentImpact =
     payments.length > 0 ||
@@ -157,12 +166,12 @@ export default function CommitmentPreviewReview({
         <div className="review-cards">
           <SummaryCard
             label="المستحق قبل التغيير"
-            value={money(summary.oldExpectedAmount)}
+            value={money(summary.oldExpectedAmount, currencyLabel)}
             icon={<Wallet size={15} />}
           />
           <SummaryCard
             label="المستحق بعد التغيير"
-            value={money(summary.newExpectedAmount)}
+            value={money(summary.newExpectedAmount, currencyLabel)}
             icon={<Wallet size={15} />}
           />
           <SummaryCard
@@ -205,16 +214,16 @@ export default function CommitmentPreviewReview({
                   return (
                     <tr key={index}>
                       <td>
-                        {dateLabel(period.periodStart)}
+                        {dateLabel(period.periodStart, dateLocale)}
                         {" ← "}
-                        {dateLabel(period.periodEnd)}
+                        {dateLabel(period.periodEnd, dateLocale)}
                       </td>
                       <td className="amount-cell">
-                        {money(period.expectedAmount)}
+                        {money(period.expectedAmount, currencyLabel)}
                       </td>
-                      <td className="amount-cell">{money(period.paidAmount)}</td>
+                      <td className="amount-cell">{money(period.paidAmount, currencyLabel)}</td>
                       <td className="amount-cell">
-                        {money(period.outstandingAmount)}
+                        {money(period.outstandingAmount, currencyLabel)}
                       </td>
                       <td>
                         <span className={`status ${status.className}`}>
@@ -251,25 +260,25 @@ export default function CommitmentPreviewReview({
           <div className="review-credit-row">
             <div>الرصيد المقدم سابقًا</div>
             <div className="review-credit-value">
-              {money(credit.oldAdvanceAllocated)}
+              {money(credit.oldAdvanceAllocated, currencyLabel)}
             </div>
           </div>
           <div className="review-credit-row">
             <div>الرصيد المقدم بعد التغيير</div>
             <div className="review-credit-value">
-              {money(credit.newAdvanceAllocated)}
+              {money(credit.newAdvanceAllocated, currencyLabel)}
             </div>
           </div>
           <div className="review-credit-row">
             <div>التغير في الرصيد المقدم</div>
             <div className="review-credit-value">
-              {money(credit.changeInAdvanceAllocated)}
+              {money(credit.changeInAdvanceAllocated, currencyLabel)}
             </div>
           </div>
           <div className="review-credit-row">
             <div>رصيد غير موزع</div>
             <div className="review-credit-value">
-              {money(credit.unallocatedCredit)}
+              {money(credit.unallocatedCredit, currencyLabel)}
             </div>
           </div>
         </div>

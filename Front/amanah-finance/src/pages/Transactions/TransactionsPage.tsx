@@ -12,6 +12,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { toast } from "sonner";
+
 import PageTitle from "../../components/common/PageTitle";
 import {
   getAccounts,
@@ -37,6 +38,7 @@ import {
   type JournalEntry,
 } from "../../services/api/transactionsApi";
 
+import { useLanguage } from "../../context/LanguageContext";
 type Kind = "expenses" | "revenues";
 type Transaction = ExpenseRecord | RevenueRecord;
 
@@ -45,13 +47,19 @@ const today = () => {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
   return local.toISOString().slice(0, 10);
 };
-const money = (value: string | number | null | undefined) =>
-  new Intl.NumberFormat("ar-EG", {
+const getCurrentLocale = () =>
+  document.documentElement.lang === "en" ? "en-US" : "ar-EG";
+
+const money = (
+  value: string | number | null | undefined,
+  locale: string = getCurrentLocale(),
+) =>
+  new Intl.NumberFormat(locale, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(Number(value ?? 0));
-const dateLabel = (value: string) =>
-  new Date(value).toLocaleDateString("ar-EG");
+const dateLabel = (value: string, locale: string = getCurrentLocale()) =>
+  new Date(value).toLocaleDateString(locale);
 const cents = (value: string | number) => Math.round(Number(value || 0) * 100);
 const isExpense = (kind: Kind): kind is "expenses" => kind === "expenses";
 
@@ -133,6 +141,8 @@ function PaymentFields({
   setForm: (next: FormState) => void;
   revenue: boolean;
 }) {
+  const { language } = useLanguage();
+const isEnglish = language === "en";
   const update = (key: "cash" | "bank", value: string) => {
     const next = { ...form, [key]: value };
 
@@ -159,7 +169,7 @@ function PaymentFields({
     <div className="transaction-payment-fields">
       <div className="transaction-field">
         <label htmlFor="transaction-cash">
-          المبلغ النقدي <b>*</b>
+         {isEnglish ? "Cash Amount" : "المبلغ النقدي"} <b>*</b>
         </label>
         <input
           id="transaction-cash"
@@ -173,7 +183,7 @@ function PaymentFields({
       </div>
       <div className="transaction-field">
         <label htmlFor="transaction-bank">
-          المبلغ البنكي <b>*</b>
+          {isEnglish ? "Bank Amount" : "المبلغ البنكي"}<b>*</b>
         </label>
         <input
           id="transaction-bank"
@@ -186,22 +196,20 @@ function PaymentFields({
         />
       </div>
       <div className="transaction-payment-total">
-        <span>إجمالي النقدي + البنك</span>
+        <span>{isEnglish ? "Cash + Bank Total" : "إجمالي النقدي + البنك"}</span>
         <strong>
           {money((Number(form.cash || 0) + Number(form.bank || 0)).toFixed(2))}{" "}
-          ج.م
+{isEnglish ? "EGP" : "ج.م"}
         </strong>
-        <small
-          className={
-            cents(form.cash) + cents(form.bank) === cents(total)
-              ? "is-valid"
-              : "is-invalid"
-          }
-        >
-          {cents(form.cash) + cents(form.bank) === cents(total)
-            ? "المبالغ متطابقة مع الإجمالي"
-            : "يجب أن يساوي مجموعهما إجمالي العملية"}
-        </small>
+    <small>
+  {cents(form.cash) + cents(form.bank) === cents(total)
+    ? isEnglish
+      ? "Amounts match the total"
+      : "المبالغ متطابقة مع الإجمالي"
+    : isEnglish
+      ? "The sum must equal the transaction total"
+      : "يجب أن يساوي مجموعهما إجمالي العملية"}
+</small>
       </div>
     </div>
   );
@@ -222,6 +230,9 @@ function TransactionModal({
   onClose: () => void;
   onSave: (form: FormState) => Promise<void>;
 }) {
+  const { language } = useLanguage();
+const isEnglish = language === "en";
+const direction = isEnglish ? "ltr" : "rtl";
   const [form, setForm] = useState(() =>
     initialForm(kind, record ?? undefined),
   );
@@ -268,56 +279,88 @@ function TransactionModal({
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     const total = Number(form.total);
-    if (!form.date) return setValidation("تاريخ العملية مطلوب.");
-    if (revenue && form.date > today())
-      return setValidation("لا يمكن تسجيل إيراد بتاريخ مستقبلي.");
+  if (!form.date)
+  return setValidation(
+    isEnglish ? "Transaction date is required." : "تاريخ العملية مطلوب."
+  );
+
+if (revenue && form.date > today())
+  return setValidation(
+    isEnglish
+      ? "Revenue cannot be recorded with a future date."
+      : "لا يمكن تسجيل إيراد بتاريخ مستقبلي."
+  );
     if (
       !Number.isFinite(total) ||
       total <= 0 ||
       !/^\d+(\.\d{1,2})?$/.test(form.total)
     )
       return setValidation(
-        "أدخل إجماليًا أكبر من صفر وبحد أقصى منزلتين عشريتين.",
+        isEnglish
+          ? "Enter a total greater than zero with a maximum of two decimal places."
+          : "أدخل إجماليًا أكبر من صفر وبحد أقصى منزلتين عشريتين.",
       );
-    if (!form.description.trim() && form.description.length > 500)
-      return setValidation("الوصف يجب ألا يتجاوز 500 حرف.");
     if (form.description.length > 500)
-      return setValidation("الوصف يجب ألا يتجاوز 500 حرف.");
+      return setValidation(
+        isEnglish
+          ? "Description must not exceed 500 characters."
+          : "الوصف يجب ألا يتجاوز 500 حرف.",
+      );
     if (
       cents(form.cash) < 0 ||
       cents(form.bank) < 0 ||
       cents(form.cash) + cents(form.bank) !== cents(total)
     )
-      return setValidation("يجب أن يكون مجموع النقدي والبنك مساويًا للإجمالي.");
+      return setValidation(
+        isEnglish
+          ? "Cash and bank amounts must equal the transaction total."
+          : "يجب أن يكون مجموع النقدي والبنك مساويًا للإجمالي.",
+      );
     if (revenue) {
       if (
         !form.accountId ||
         !incomeAccounts.some((a) => a.Id === Number(form.accountId))
       )
-        return setValidation("اختر حساب إيرادات نشطًا وتفصيليًا.");
+        return setValidation(
+          isEnglish
+            ? "Select an active, detailed revenue account."
+            : "اختر حساب إيرادات نشطًا وتفصيليًا.",
+        );
       if (form.transactionType === "INDIVIDUAL") {
         if (
           form.paymentMethod === "CASH" &&
           (cents(form.cash) !== cents(total) || cents(form.bank) !== 0)
         )
-          return setValidation("طريقة الدفع نقدي فقط؛ راجع توزيع المبلغ.");
+          return setValidation(
+            isEnglish
+              ? "Payment method is Cash only; check the amount allocation."
+              : "طريقة الدفع نقدي فقط؛ راجع توزيع المبلغ.",
+          );
         if (
           form.paymentMethod === "BANK" &&
           (cents(form.bank) !== cents(total) || cents(form.cash) !== 0)
         )
-          return setValidation("طريقة الدفع تحويل بنكي فقط؛ راجع توزيع المبلغ.");
+          return setValidation(
+            isEnglish
+              ? "Payment method is Bank Transfer only; check the amount allocation."
+              : "طريقة الدفع تحويل بنكي فقط؛ راجع توزيع المبلغ.",
+          );
         if (
           form.receiptNumber &&
           (!Number.isInteger(Number(form.receiptNumber)) ||
             Number(form.receiptNumber) <= 0)
         )
           return setValidation(
-            "رقم الإيصال الفردي يجب أن يكون رقمًا صحيحًا موجبًا.",
+            isEnglish
+              ? "The individual receipt number must be a positive integer."
+              : "رقم الإيصال الفردي يجب أن يكون رقمًا صحيحًا موجبًا.",
           );
       } else {
         if (form.receiptNumber)
           return setValidation(
-            "الإيصال المجمع يستخدم نطاق إيصالات وليس رقم إيصال فردي.",
+            isEnglish
+              ? "A batch transaction uses a receipt range, not an individual receipt number."
+              : "الإيصال المجمع يستخدم نطاق إيصالات وليس رقم إيصال فردي.",
           );
         const start = Number(form.receiptStart),
           end = Number(form.receiptEnd);
@@ -328,24 +371,41 @@ function TransactionModal({
             start <= 0 ||
             end < start)
         )
-          return setValidation("أدخل بداية ونهاية صحيحتين لنطاق الإيصالات.");
+          return setValidation(
+            isEnglish
+              ? "Enter a valid start and end for the receipt range."
+              : "أدخل بداية ونهاية صحيحتين لنطاق الإيصالات.",
+          );
       }
     } else {
-      if (!selectedCategory) return setValidation("اختر تصنيف المصروف.");
+      if (!selectedCategory)
+        return setValidation(
+          isEnglish ? "Select an expense category." : "اختر تصنيف المصروف.",
+        );
       if (categoryHasChildren && !form.subcategoryId)
-        return setValidation("اختر التصنيف الفرعي.");
+        return setValidation(
+          isEnglish ? "Select a subcategory." : "اختر التصنيف الفرعي.",
+        );
       if (!categoryHasChildren && selectedCategory.IsGroup)
         return setValidation(
-          "هذا التصنيف مجموعة ولا يحتوي على حساب تفصيلي نشط.",
+          isEnglish
+            ? "This category is a group and has no active detailed account."
+            : "هذا التصنيف مجموعة ولا يحتوي على حساب تفصيلي نشط.",
         );
       if (form.receiptNumber.length > 50)
-        return setValidation("رقم الإيصال يجب ألا يتجاوز 50 حرفًا.");
+        return setValidation(
+          isEnglish
+            ? "Receipt number must not exceed 50 characters."
+            : "رقم الإيصال يجب ألا يتجاوز 50 حرفًا.",
+        );
       if (
         form.paymentMethod === "SPLIT" &&
         (Number(form.cash) <= 0 || Number(form.bank) <= 0)
       )
         return setValidation(
-          "في حالة الدفع المختلط يجب أن يكون المبلغان النقدي والبنكي أكبر من صفر.",
+          isEnglish
+            ? "For split payments, both cash and bank amounts must be greater than zero."
+            : "في حالة الدفع المختلط يجب أن يكون المبلغان النقدي والبنكي أكبر من صفر.",
         );
     }
     setValidation("");
@@ -369,23 +429,26 @@ function TransactionModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="transaction-form-title"
-        dir="rtl"
+        dir={direction}
       >
         <header className="transaction-modal-header">
           <div>
             <span className="eyebrow">
-              {revenue ? "الإيرادات" : "المصروفات"}
+              {revenue
+                ? isEnglish ? "Revenues" : "الإيرادات"
+                : isEnglish ? "Expenses" : "المصروفات"}
             </span>
             <h2 id="transaction-form-title">
               {record
-                ? "تعديل العملية"
+                ? isEnglish ? "Edit Transaction" : "تعديل العملية"
                 : revenue
-                  ? "تسجيل إيراد جديد"
-                  : "تسجيل مصروف جديد"}
+                  ? isEnglish ? "Record New Revenue" : "تسجيل إيراد جديد"
+                  : isEnglish ? "Record New Expense" : "تسجيل مصروف جديد"}
             </h2>
             <p>
-              أدخل بيانات العملية بدقة، وسيقوم النظام بإنشاء القيد المحاسبي
-              تلقائيًا.
+              {isEnglish
+                ? "Enter the transaction details accurately. The system will create the accounting journal entry automatically."
+                : "أدخل بيانات العملية بدقة، وسيقوم النظام بإنشاء القيد المحاسبي تلقائيًا."}
             </p>
           </div>
           <button
@@ -402,7 +465,7 @@ function TransactionModal({
             {revenue && (
               <label className="transaction-field transaction-field-full">
                 <span>
-                  نوع الإيراد <b>*</b>
+                  {isEnglish ? "Revenue Type" : "نوع الإيراد"} <b>*</b>
                 </span>
                 <select
                   value={form.transactionType}
@@ -416,14 +479,14 @@ function TransactionModal({
                     })
                   }
                 >
-                  <option value="INDIVIDUAL">فردي</option>
-                  <option value="BATCH">مجمع</option>
+                  <option value="INDIVIDUAL">{isEnglish ? "Individual" : "فردي"}</option>
+                  <option value="BATCH">{isEnglish ? "Batch" : "مجمع"}</option>
                 </select>
               </label>
             )}
             <label className="transaction-field">
               <span>
-                التاريخ <b>*</b>
+                {isEnglish ? "Date" : "التاريخ"} <b>*</b>
               </span>
               <input
                 type="date"
@@ -433,9 +496,16 @@ function TransactionModal({
               />
             </label>
             <label className="transaction-field">
-              <span>
-                {revenue ? "حساب الإيرادات" : "تصنيف المصروف"} <b>*</b>
-              </span>
+             <span>
+  {isEnglish
+    ? revenue
+      ? "Revenue Account"
+      : "Expense Category"
+    : revenue
+      ? "حساب الإيرادات"
+      : "تصنيف المصروف"}{" "}
+  <b>*</b>
+</span>
               <select
                 value={revenue ? form.accountId : form.categoryId}
                 onChange={(e) =>
@@ -447,7 +517,7 @@ function TransactionModal({
                   })
                 }
               >
-                <option value="">اختر الحساب</option>
+                <option value="">{isEnglish ? "Select Account" : "اختر الحساب"}</option>
                 {(revenue
                   ? incomeAccounts
                   : expenseAccounts.filter(
@@ -463,28 +533,32 @@ function TransactionModal({
               </select>
             </label>
             {!revenue && categoryHasChildren && (
-              <label className="transaction-field">
-                <span>
-                  التصنيف الفرعي <b>*</b>
-                </span>
-                <select
-                  value={form.subcategoryId}
-                  onChange={(e) =>
-                    setForm({ ...form, subcategoryId: e.target.value })
-                  }
-                >
-                  <option value="">اختر التصنيف الفرعي</option>
-                  {subcategories.map((a) => (
-                    <option key={a.Id} value={a.Id}>
-                      {a.AccountCode} — {a.AccountName}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
+  <label className="transaction-field">
+    <span>
+      {isEnglish ? "Subcategory" : "التصنيف الفرعي"} <b>*</b>
+    </span>
+
+    <select
+      value={form.subcategoryId}
+      onChange={(e) =>
+        setForm({ ...form, subcategoryId: e.target.value })
+      }
+    >
+      <option value="">
+        {isEnglish ? "Select Subcategory" : "اختر التصنيف الفرعي"}
+      </option>
+
+      {subcategories.map((a) => (
+        <option key={a.Id} value={a.Id}>
+          {a.AccountCode} — {a.AccountName}
+        </option>
+      ))}
+    </select>
+  </label>
+)}
                <label className="transaction-field">
                 <span>
-                  طريقة الدفع <b>*</b>
+                  {isEnglish ? "Payment Method" : "طريقة الدفع"} <b>*</b>
                 </span>
                 <select
                   value={form.paymentMethod}
@@ -506,14 +580,14 @@ function TransactionModal({
                     });
                   }}
                 >
-                  <option value="CASH">نقدي</option>
-                  <option value="BANK">تحويل بنكي</option>
-                  <option value="SPLIT">نقدي + بنك</option>
+                  <option value="CASH">{isEnglish ? "Cash" : "نقدي"}</option>
+                  <option value="BANK">{isEnglish ? "Bank Transfer" : "تحويل بنكي"}</option>
+                  <option value="SPLIT">{isEnglish ? "Cash + Bank" : "نقدي + بنك"}</option>
                 </select>
               </label>
             <label className="transaction-field">
               <span>
-                إجمالي المبلغ (ج.م) <b>*</b>
+                {isEnglish ? "Total Amount (EGP)" : "إجمالي المبلغ (ج.م)"} <b>*</b>
               </span>
               <input
                 type="number"
@@ -563,7 +637,7 @@ function TransactionModal({
             {revenue && form.transactionType === "BATCH" && (
               <>
                 <label className="transaction-field">
-                  <span>بداية نطاق الإيصالات</span>
+                  <span>{isEnglish ? "Receipt Range Start" : "بداية نطاق الإيصالات"}</span>
                   <input
                     type="number"
                     min="1"
@@ -575,7 +649,7 @@ function TransactionModal({
                   />
                 </label>
                 <label className="transaction-field">
-                  <span>نهاية نطاق الإيصالات</span>
+                  <span>{isEnglish ? "Receipt Range End" : "نهاية نطاق الإيصالات"}</span>
                   <input
                     type="number"
                     min="1"
@@ -590,7 +664,7 @@ function TransactionModal({
             )}
             {!revenue && (
               <label className="transaction-field">
-                <span>رقم الإيصال</span>
+                <span>{isEnglish ? "Receipt Number" : "رقم الإيصال"}</span>
                 <input
                   maxLength={50}
                   value={form.receiptNumber}
@@ -609,7 +683,7 @@ function TransactionModal({
                 onChange={(e) =>
                   setForm({ ...form, description: e.target.value })
                 }
-                placeholder="اكتب وصفًا مختصرًا للعملية..."
+                placeholder={isEnglish ? "Enter a brief transaction description..." : "اكتب وصفًا مختصرًا للعملية..."}
               />
               <small>{form.description.length}/500</small>
             </label>
@@ -619,25 +693,25 @@ function TransactionModal({
           )}
           {validation && <p className="transaction-validation">{validation}</p>}
           <footer className="transaction-modal-actions">
+                <button
+              type="submit"
+              className="button button-primary"
+              disabled={submitting || saving}
+            >
+              {submitting || saving
+                ? isEnglish ? "Saving..." : "جارٍ الحفظ..."
+                : record
+                  ? isEnglish ? "Save Changes" : "حفظ التعديلات"
+                  : isEnglish ? "Save Transaction" : "حفظ العملية"}
+            </button>
             <button
               type="button"
               className="button button-secondary"
               onClick={onClose}
               disabled={submitting || saving}
             >
-              إلغاء
-            </button>
-            <button
-              type="submit"
-              className="button button-primary"
-              disabled={submitting || saving}
-            >
-              {submitting || saving
-                ? "جارٍ الحفظ..."
-                : record
-                  ? "حفظ التعديلات"
-                  : "حفظ العملية"}
-            </button>
+              {isEnglish ? "Cancel" : "إلغاء"}
+            </button>        
           </footer>
         </form>
       </section>
@@ -646,10 +720,14 @@ function TransactionModal({
 }
 
 function JournalHistory({ entries }: { entries?: JournalEntry[] }) {
+    const { language } = useLanguage();
+  const isEnglish = language === "en";
   if (!entries?.length)
     return (
       <p className="transaction-muted">
-        لا يوجد سجل قيود محاسبية متاح لهذه العملية.
+        {isEnglish
+          ? "No accounting journal history is available for this transaction."
+          : "لا يوجد سجل قيود محاسبية متاح لهذه العملية."}
       </p>
     );
   return (
@@ -657,29 +735,35 @@ function JournalHistory({ entries }: { entries?: JournalEntry[] }) {
       {entries.map((entry, index) => (
         <article className="transaction-journal-entry" key={entry.Id ?? index}>
           <strong>
-            قيد محاسبي{" "}
+            {isEnglish ? "Journal Entry" : "قيد محاسبي"}{" "}
             {entry.EntryNumber
               ? `#${entry.EntryNumber}`
               : `#${entry.Id ?? index + 1}`}
           </strong>
-          {entry.TransactionDate && (
-            <span>{dateLabel(entry.TransactionDate)}</span>
-          )}
-          {entry.Lines?.length ? (
-            <div className="transaction-journal-lines">
-              {entry.Lines.map((line, lineIndex) => (
-                <div key={line.Id ?? lineIndex}>
-                  <span>
-                    {line.AccountName ?? `حساب ${line.AccountId ?? ""}`}
-                  </span>
-                  <span>
-                    مدين: {money(line.Debit as string | number)} — دائن:{" "}
-                    {money(line.Credit as string | number)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : null}
+     {entry.TransactionDate && (
+  <span>{dateLabel(entry.TransactionDate, getCurrentLocale())}</span>
+)}
+
+{entry.Lines?.length ? (
+  <div className="transaction-journal-lines">
+    {entry.Lines.map((line, lineIndex) => (
+      <div key={line.Id ?? lineIndex}>
+        <span>
+          {line.AccountName ??
+            `${isEnglish ? "Account" : "حساب"} ${line.AccountId ?? ""}`}
+        </span>
+
+        <span>
+          {isEnglish ? "Debtor" : "مدين"}:{" "}
+          {money(line.Debit as string | number, getCurrentLocale())}
+          {" — "}
+          {isEnglish ? "Creditor" : "دائن"}:{" "}
+          {money(line.Credit as string | number, getCurrentLocale())}
+        </span>
+      </div>
+    ))}
+  </div>
+) : null}
         </article>
       ))}
     </div>
@@ -687,6 +771,11 @@ function JournalHistory({ entries }: { entries?: JournalEntry[] }) {
 }
 
 export default function TransactionsPage({ kind }: { kind: Kind }) {
+  const { language } = useLanguage();
+
+  const isEnglish = language === "en";
+  const direction = isEnglish ? "ltr" : "rtl";
+  const dateLocale = isEnglish ? "en-US" : "ar-EG";
   const expense = isExpense(kind);
   const [items, setItems] = useState<Transaction[]>([]);
   const [accounts, setAccounts] = useState<AccountRecord[]>([]);
@@ -712,7 +801,9 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [details, setDetails] = useState<Transaction | null>(null);
   const [saving, setSaving] = useState(false);
-  const title = expense ? "المصروفات" : "الإيرادات";
+  const title = expense
+    ? isEnglish ? "Expenses" : "المصروفات"
+    : isEnglish ? "Revenues" : "الإيرادات";
 
   const loadAccounts = useCallback(async () => {
     setAccountsLoading(true);
@@ -720,7 +811,9 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
       setAccounts(await getAccounts());
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "تعذر تحميل دليل الحسابات",
+        error instanceof Error
+          ? error.message
+          : isEnglish ? "Failed to load the chart of accounts" : "تعذر تحميل دليل الحسابات",
       );
     } finally {
       setAccountsLoading(false);
@@ -760,7 +853,9 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
         setPage(result.meta.page);
       } catch (error) {
         toast.error(
-          error instanceof Error ? error.message : `تعذر تحميل ${title}`,
+          error instanceof Error
+            ? error.message
+            : isEnglish ? `Failed to load ${title.toLowerCase()}` : `تعذر تحميل ${title}`,
         );
       } finally {
         setLoading(false);
@@ -826,7 +921,9 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
       setModalOpen(true);
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "تعذر تحميل العملية",
+        error instanceof Error
+          ? error.message
+          : isEnglish ? "Failed to load transaction" : "تعذر تحميل العملية",
       );
     }
   };
@@ -837,7 +934,9 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
       );
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "تعذر تحميل التفاصيل",
+        error instanceof Error
+          ? error.message
+          : isEnglish ? "Failed to load transaction details" : "تعذر تحميل التفاصيل",
       );
     }
   };
@@ -889,7 +988,9 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
         else await createRevenue(body);
       }
       toast.success(
-        editing ? "تم تحديث العملية بنجاح" : "تم تسجيل العملية بنجاح",
+        isEnglish
+          ? editing ? "Transaction updated successfully" : "Transaction recorded successfully"
+          : editing ? "تم تحديث العملية بنجاح" : "تم تسجيل العملية بنجاح",
       );
       setModalOpen(false);
       setEditing(null);
@@ -897,11 +998,15 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
     } catch (error) {
       if (!expense && error instanceof ApiError && error.status === 409) {
         toast.error(
-          "رقم الإيصال أو نطاق الإيصالات مستخدم بالفعل أو يتداخل مع إيصال/نطاق آخر.",
+          isEnglish
+            ? "The receipt number or range is already in use or overlaps with another receipt/range."
+            : "رقم الإيصال أو نطاق الإيصالات مستخدم بالفعل أو يتداخل مع إيصال/نطاق آخر.",
         );
       } else {
         toast.error(
-          error instanceof Error ? error.message : "تعذر حفظ العملية",
+          error instanceof Error
+            ? error.message
+            : isEnglish ? "Failed to save transaction" : "تعذر حفظ العملية",
         );
       }
     } finally {
@@ -912,18 +1017,24 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
     const label = `#${item.Id}`;
     if (
       !window.confirm(
-        `هل تريد إلغاء ${expense ? "المصروف" : "الإيراد"} ${label}؟ سيتم الاحتفاظ بالسجل المحاسبي وعكس القيد تلقائيًا.`,
+        isEnglish
+          ? `Do you want to cancel this ${expense ? "expense" : "revenue"} ${label}? The accounting history will be retained and the journal entry will be reversed automatically.`
+          : `هل تريد إلغاء ${expense ? "المصروف" : "الإيراد"} ${label}؟ سيتم الاحتفاظ بالسجل المحاسبي وعكس القيد تلقائيًا.`,
       )
     )
       return;
     try {
       if (expense) await deleteExpense(item.Id);
       else await deleteRevenue(item.Id);
-      toast.success("تم إلغاء العملية بنجاح.");
+      toast.success(
+        isEnglish ? "Transaction cancelled successfully." : "تم إلغاء العملية بنجاح.",
+      );
       await loadItems(page);
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "تعذر إلغاء العملية",
+        error instanceof Error
+          ? error.message
+          : isEnglish ? "Failed to cancel transaction" : "تعذر إلغاء العملية",
       );
     }
   };
@@ -952,51 +1063,74 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
   return (
     <>
       <PageTitle
-        eyebrow="الإدارة المالية"
+        eyebrow={isEnglish ? "Finance Management" : "الإدارة المالية"}
         title={title}
         description={
           expense
-            ? "تسجيل ومتابعة المصروفات وربطها بدليل الحسابات."
-            : "تسجيل ومتابعة الإيرادات والإيصالات."
+            ? isEnglish
+              ? "Record and track expenses linked to the chart of accounts."
+              : "تسجيل ومتابعة المصروفات وربطها بدليل الحسابات."
+            : isEnglish
+              ? "Record and track revenues and receipts."
+              : "تسجيل ومتابعة الإيرادات والإيصالات."
         }
         action={
           <button className="button button-primary" onClick={openCreate}>
-            <Plus size={16} /> {expense ? "إضافة مصروف" : "تسجيل إيراد"}
+            <Plus size={16} /> {expense
+              ? isEnglish ? "Add Expense" : "إضافة مصروف"
+              : isEnglish ? "Record Revenue" : "تسجيل إيراد"}
           </button>
         }
       />
       <section className="transaction-summary-row">
         <article className="transaction-summary-card">
-          <span>
-            {expense ? "عدد المصروفات بالصفحة" : "عدد الإيرادات بالصفحة"}
+          <span style={{ fontSize: 17, fontWeight: 'bold' }}>
+            {expense
+              ? isEnglish ? "Expenses on This Page" : "عدد المصروفات بالصفحة"
+              : isEnglish ? "Revenues on This Page" : "عدد الإيرادات بالصفحة"}
           </span>
           <strong>{items.length}</strong>
         </article>
         <article className="transaction-summary-card">
-          <span>إجمالي النتائج</span>
+          <span style={{ fontSize: 17, fontWeight: "bold" }}>{isEnglish ? "Total Results" : "إجمالي النتائج"}</span>
           <strong>{meta.total}</strong>
         </article>
         <article className="transaction-summary-card">
-          <span>الصفحة الحالية</span>
+          <span style={{ fontSize: 17, fontWeight: "bold" }}>{isEnglish ? "Current Page" : "الصفحة الحالية"}</span>
           <strong>
             {meta.page} / {Math.max(meta.totalPages, 1)}
           </strong>
         </article>
       </section>
       <section className="filter-panel transaction-filter-panel">
-        <div className="transaction-filter-grid">
-          <label className="transaction-filter-search">
+        <div
+          className="transaction-filter-grid"
+          dir="ltr"
+          style={{
+            display: "grid",
+            gridTemplateColumns: expense
+              ? "minmax(240px, 1.5fr) repeat(2, minmax(135px, 0.85fr)) repeat(3, minmax(145px, 1fr)) minmax(120px, 0.8fr)"
+              : "minmax(260px, 1.6fr) repeat(2, minmax(145px, 0.9fr)) minmax(170px, 1fr) minmax(145px, 0.9fr) minmax(120px, 0.8fr)",
+            alignItems: "center",
+          }}
+        >
+          <label
+            className="transaction-filter-search"
+            dir="ltr"
+            style={{ textAlign: "left", justifyContent: "flex-start" }}
+          >
             <Search size={17} />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="ابحث في النتائج الحالية..."
+              placeholder={isEnglish ? "Search current results..." : "ابحث في النتائج الحالية..."}
+              style={{ direction: "ltr", textAlign: "left" }}
             />
           </label>
           <label>
             <CalendarDays size={15} />
             <input
-              aria-label="من تاريخ"
+              aria-label={isEnglish ? "From Date" : "من تاريخ"}
               type="date"
               value={dateFrom}
               max={dateTo || undefined}
@@ -1006,7 +1140,7 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
           <label>
             <CalendarDays size={15} />
             <input
-              aria-label="إلى تاريخ"
+              aria-label={isEnglish ? "To Date" : "إلى تاريخ"}
               type="date"
               value={dateTo}
               min={dateFrom || undefined}
@@ -1015,7 +1149,9 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
           </label>
           <select
             aria-label={
-              expense ? "تصفية حسب التصنيف" : "تصفية حسب حساب الإيرادات"
+              expense
+                ? isEnglish ? "Filter by Category" : "تصفية حسب التصنيف"
+                : isEnglish ? "Filter by Revenue Account" : "تصفية حسب حساب الإيرادات"
             }
             value={accountFilter}
             onChange={(e) => {
@@ -1023,7 +1159,7 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
               if (expense) setSubcategoryFilter("");
             }}
           >
-            <option value=""> الحسابات</option>
+            <option value="">{isEnglish ? "Accounts" : "الحسابات"}</option>
             {accountOptions.map((a) => (
               <option key={a.Id} value={a.Id}>
                 {a.AccountCode} — {a.AccountName}
@@ -1032,11 +1168,11 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
           </select>
           {expense && (
             <select
-              aria-label="تصفية حسب التصنيف الفرعي"
+              aria-label={isEnglish ? "Filter by Subcategory" : "تصفية حسب التصنيف الفرعي"}
               value={subcategoryFilter}
               onChange={(e) => setSubcategoryFilter(e.target.value)}
             >
-              <option value=""> التصنيفات الفرعية</option>
+              <option value="">{isEnglish ? "Subcategories" : "التصنيفات الفرعية"}</option>
               {subcategoryOptions.map((a) => (
                 <option key={a.Id} value={a.Id}>
                   {a.AccountCode} — {a.AccountName}
@@ -1046,24 +1182,24 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
           )}
           {expense ? (
             <select
-              aria-label="طريقة الدفع"
+              aria-label={isEnglish ? "Payment Method" : "طريقة الدفع"}
               value={paymentFilter}
               onChange={(e) => setPaymentFilter(e.target.value)}
             >
-              <option value=""> طرق الدفع</option>
-              <option value="CASH">نقدي</option>
-              <option value="BANK">بنكي</option>
-              <option value="SPLIT">مختلط</option>
+              <option value="">{isEnglish ? "Payment Methods" : "طرق الدفع"}</option>
+              <option value="CASH">{isEnglish ? "Cash" : "نقدي"}</option>
+              <option value="BANK">{isEnglish ? "Bank" : "بنكي"}</option>
+              <option value="SPLIT">{isEnglish ? "Split" : "مختلط"}</option>
             </select>
           ) : (
             <select
-              aria-label="نوع الإيراد"
+              aria-label={isEnglish ? "Revenue Type" : "نوع الإيراد"}
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
             >
-              <option value=""> الأنواع</option>
-              <option value="INDIVIDUAL">فردي</option>
-              <option value="BATCH">مجمع</option>
+              <option value="">{isEnglish ? "Types" : "الأنواع"}</option>
+              <option value="INDIVIDUAL">{isEnglish ? "Individual" : "فردي"}</option>
+              <option value="BATCH">{isEnglish ? "Batch" : "مجمع"}</option>
             </select>
           )}
           <button
@@ -1079,49 +1215,78 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
               setTypeFilter("");
             }}
           >
-            <RefreshCw size={15} /> إعادة ضبط
+            <RefreshCw size={15} /> {isEnglish ? "Reset Filters" : "إعادة ضبط"}
           </button>
         </div>
       </section>
       <section className="members-section">
         <div className="list-heading">
           <div>
-            <h2>سجل {title}</h2>
-            <p>{meta.total} عملية مسجلة</p>
+<h2>
+  {isEnglish
+    ? `${expense ? "Expenses" : "Revenues"} Log`
+    : `سجل ${title}`}
+</h2>
+            <p style={{ fontSize: 12 }}>
+  {meta.total} {isEnglish ? "Transactions Recorded" : "عملية مسجلة"}
+</p>
           </div>
           <button
             className="text-link"
             type="button"
             onClick={() => void loadItems(page)}
           >
-            <RefreshCw size={14} /> تحديث
+            <RefreshCw size={14} /> {isEnglish ? "Refresh" : "تحديث"}
           </button>
         </div>
         <div className="panel transaction-table-panel">
           {loading ? (
-            <div className="empty-state">جاري تحميل البيانات...</div>
+            <div className="empty-state">{isEnglish ? "Loading data..." : "جاري تحميل البيانات..."}</div>
           ) : visibleItems.length === 0 ? (
             <div className="empty-state">
-              لا توجد عمليات مطابقة للفلاتر الحالية.
+              {isEnglish
+                ? "No transactions match the current filters."
+                : "لا توجد عمليات مطابقة للفلاتر الحالية."}
             </div>
           ) : (
-            <div className="table-scroll">
-              <table className="transaction-table">
+            <div className="table-scroll" dir={direction}>
+              <table
+                className="transaction-table"
+                style={{
+                  width: "100%",
+                  minWidth: expense ? "1120px" : "1180px",
+                  tableLayout: "fixed",
+                  borderCollapse: "collapse",
+                }}
+              >
+                <colgroup>
+                  <col style={{ width: "6%" }} />
+                  <col style={{ width: "9%" }} />
+                  <col style={{ width: "16%" }} />
+                  <col style={{ width: "13%" }} />
+                  <col style={{ width: "9%" }} />
+                  <col style={{ width: "9%" }} />
+                  <col style={{ width: "9%" }} />
+                  <col style={{ width: "20%" }} />
+                  <col style={{ width: "9%" }} />
+                </colgroup>
                 <thead>
                   <tr>
-                    <th>رقم</th>
-                    <th>التاريخ</th>
-                    <th>{expense ? "التصنيف" : "حساب الإيراد"}</th>
+                    <th>{isEnglish ? "No." : "رقم"}</th>
+                    <th>{isEnglish ? "Date" : "التاريخ"}</th>
+                    <th>{expense
+                      ? isEnglish ? "Category" : "التصنيف"
+                      : isEnglish ? "Revenue Account" : "حساب الإيراد"}</th>
                     {expense ? (
-                      <th>طريقة الدفع</th>
+                      <th>{isEnglish ? "Payment Method" : "طريقة الدفع"}</th>
                     ) : (
-                      <th>النوع / الإيصالات</th>
+                      <th>{isEnglish ? "Type / Receipts" : "النوع / الإيصالات"}</th>
                     )}
-                    <th>الإجمالي</th>
-                    <th>نقدي</th>
-                    <th>بنكي</th>
-                    <th>الوصف</th>
-                    <th>إجراءات</th>
+                    <th>{isEnglish ? "Total" : "الإجمالي"}</th>
+                    <th>{isEnglish ? "Cash" : "نقدي"}</th>
+                    <th>{isEnglish ? "Bank" : "بنكي"}</th>
+                    <th>{isEnglish ? "Description" : "الوصف"}</th>
+                    <th>{isEnglish ? "Actions" : "إجراءات"}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1132,12 +1297,25 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
                     return (
                       <tr key={item.Id}>
                         <td className="id-cell">#{item.Id}</td>
-                        <td>{dateLabel(item.TransactionDate)}</td>
+                        <td>{dateLabel(item.TransactionDate, dateLocale)}</td>
                         <td>
                           <strong>{account?.AccountName ?? "—"}</strong>
-                          <small className="transaction-code">
+                          {/* <small className="transaction-code">
                             {account?.AccountCode ?? ""}
-                          </small>
+                          </small> */}
+                          <small className="transaction-code">
+  {rev.ReceiptCount != null
+    ? isEnglish
+      ? `${rev.ReceiptCount} ${
+          rev.ReceiptCount === 1 ? "Receipt" : "Receipts"
+        }`
+      : `${rev.ReceiptCount} إيصال`
+    : rev.ReceiptNumber
+      ? isEnglish
+        ? `Receipt #${rev.ReceiptNumber}`
+        : `إيصال رقم ${rev.ReceiptNumber}`
+      : "—"}
+</small>
                           {expense && exp.Subcategory?.AccountName && (
                             <small className="transaction-subcategory">
                               {exp.Subcategory.AccountName}
@@ -1147,51 +1325,57 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
                         <td>
                           {expense ? (
                             exp.PaymentMethod === "CASH" ? (
-                              "نقدي"
+                              isEnglish ? "Cash" : "نقدي"
                             ) : exp.PaymentMethod === "BANK" ? (
-                              "بنكي"
+                              isEnglish ? "Bank" : "بنكي"
                             ) : (
-                              "مختلط"
+                              isEnglish ? "Split" : "مختلط"
                             )
                           ) : (
                             <>
                               {rev.TransactionType === "INDIVIDUAL"
-                                ? "فردي"
-                                : "مجمع"}
-                              <small className="transaction-code">
-                                {rev.ReceiptCount != null
-                                  ? `${rev.ReceiptCount} إيصال`
-                                  : rev.ReceiptNumber
-                                    ? `إيصال #${rev.ReceiptNumber}`
-                                    : "—"}
-                              </small>
+                                ? isEnglish ? "Individual" : "فردي"
+                                : isEnglish ? "Batch" : "مجمع"}
+                          <small className="transaction-code">
+  {rev.ReceiptCount != null
+    ? isEnglish
+      ? `${rev.ReceiptCount} ${
+          rev.ReceiptCount === 1 ? "Receipt" : "Receipts"
+        }`
+      : `${rev.ReceiptCount} إيصال`
+    : rev.ReceiptNumber
+      ? isEnglish
+        ? `Receipt #${rev.ReceiptNumber}`
+        : `إيصال رقم ${rev.ReceiptNumber}`
+      : "—"}
+</small>
                             </>
                           )}
                         </td>
                         <td className="amount-cell">
-                          {money(item.TotalAmount)} ج.م
+                          {money(item.TotalAmount, dateLocale)} {isEnglish ? "EGP" : "ج.م"}
                         </td>
-                        <td>{money(item.CashAmount)}</td>
-                        <td>{money(item.BankAmount)}</td>
+                        <td>{money(item.CashAmount, dateLocale)}</td>
+                        <td>{money(item.BankAmount, dateLocale)}</td>
                         <td className="transaction-description">
                           {item.Description || "—"}
                         </td>
                         <td>
                           <div className="transaction-actions">
                             <button
-                              title="التفاصيل"
+                              title={isEnglish ? "Details" : "التفاصيل"}
                               onClick={() => void openDetails(item)}
                             >
                               <Eye size={17} />
                             </button>
                             <button
-                              title="تعديل"
+                              title={isEnglish ? "Edit" : "تعديل"}
                               onClick={() => void openEdit(item)}
                             >
                               <Pencil size={17} />
                             </button>
                             <button
-                              title="إلغاء العملية"
+                              title={isEnglish ? "Cancel Transaction" : "إلغاء العملية"}
                               className="danger"
                               onClick={() => void remove(item)}
                             >
@@ -1208,14 +1392,19 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
           )}
         </div>
         <div className="transaction-pagination">
-          <span>
+           <span>
+    {isEnglish
+      ? `Page ${meta.page} of ${meta.totalPages}`
+      : `صفحة ${meta.page} من ${meta.totalPages}`}
+  </span>
+          {/* <span>
             عرض {items.length} من {meta.total}
-          </span>
+          </span> */}
           <div>
             <button
               disabled={!meta.hasPreviousPage || loading}
               onClick={() => void loadItems(page - 1)}
-              aria-label="الصفحة السابقة"
+              aria-label={isEnglish ? "Previous page" : "الصفحة السابقة"}
             >
               <ChevronRight size={17} />
             </button>
@@ -1225,7 +1414,7 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
             <button
               disabled={!meta.hasNextPage || loading}
               onClick={() => void loadItems(page + 1)}
-              aria-label="الصفحة التالية"
+              aria-label={isEnglish ? "Next page" : "الصفحة التالية"}
             >
               <ChevronLeft size={17} />
             </button>
@@ -1259,11 +1448,13 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
             className="transaction-modal transaction-details-modal"
             role="dialog"
             aria-modal="true"
-            dir="rtl"
+            dir={direction}
           >
             <header className="transaction-modal-header">
               <div>
-                <span className="eyebrow">تفاصيل العملية #{details.Id}</span>
+              <span className="eyebrow">
+  {isEnglish ? "Transaction Details" : "تفاصيل العملية"} #{details.Id}
+</span>
                 <h2>{expense ? "تفاصيل المصروف" : "تفاصيل الإيراد"}</h2>
               </div>
               <button className="icon-button" onClick={() => setDetails(null)}>
@@ -1273,7 +1464,7 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
             <div className="transaction-details-grid">
               <div>
                 <span>التاريخ</span>
-                <strong>{dateLabel(details.TransactionDate)}</strong>
+                <strong>{dateLabel(details.TransactionDate, dateLocale)}</strong>
               </div>
               <div>
                 <span>الحساب</span>
@@ -1289,23 +1480,23 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
               )}
               <div>
                 <span>الإجمالي</span>
-                <strong>{money(details.TotalAmount)} ج.م</strong>
+                <strong>{money(details.TotalAmount, dateLocale)} ج.م</strong>
               </div>
               <div>
                 <span>نقدي</span>
-                <strong>{money(details.CashAmount)} ج.م</strong>
+                <strong>{money(details.CashAmount, dateLocale)} ج.م</strong>
               </div>
               <div>
                 <span>بنكي</span>
-                <strong>{money(details.BankAmount)} ج.م</strong>
+                <strong>{money(details.BankAmount, dateLocale)} ج.م</strong>
               </div>
               <div>
-                <span>الوصف</span>
+                <span>{isEnglish ? "Description" : "الوصف"}</span>
                 <strong>{details.Description || "—"}</strong>
               </div>
               {expense ? (
                 <div>
-                  <span>رقم الإيصال</span>
+                  <span>{isEnglish ? "Receipt Number" : "رقم الإيصال"}</span>
                   <strong>
                     {(details as ExpenseRecord).ReceiptNumber || "—"}
                   </strong>
@@ -1328,7 +1519,7 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
                 className="button button-secondary"
                 onClick={() => setDetails(null)}
               >
-                إغلاق
+                {isEnglish ? "Close" : "إغلاق"}
               </button>
             </footer>
           </section>

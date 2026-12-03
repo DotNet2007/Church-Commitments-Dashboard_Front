@@ -11,6 +11,7 @@ import {
   moneyToCents,
   centsToMoney,
 } from "../../services/api/commitmentsApi";
+import { useLanguage } from "../../context/LanguageContext";
 type Props = {
   members: MemberRecord[];
   initialMemberId?: number;
@@ -24,6 +25,7 @@ export default function NewPaymentModal({
   onClose,
   onSuccess,
 }: Props) {
+  const { language } = useLanguage();
  const [selectedMember, setSelectedMember] = useState(
   String(initialMemberId ?? members[0]?.Id ?? "")
 );
@@ -130,7 +132,7 @@ const [paymentDate, setPaymentDate] = useState(getLocalDate);
   };
 
   const formatMonth = (value: string) =>
-    new Intl.DateTimeFormat("ar-EG", {
+    new Intl.DateTimeFormat(language === "ar" ? "ar-EG" : "en-US", {
       month: "long",
       year: "numeric",
     }).format(new Date(value));
@@ -144,6 +146,11 @@ const [paymentDate, setPaymentDate] = useState(getLocalDate);
     >
       <section
         className="payment-modal"
+        dir={language === "ar" ? "rtl" : "ltr"}
+        style={{
+          direction: language === "ar" ? "rtl" : "ltr",
+          textAlign: language === "ar" ? "right" : "left",
+        }}
         role="dialog"
         aria-modal="true"
         aria-labelledby="payment-title"
@@ -180,34 +187,43 @@ const [paymentDate, setPaymentDate] = useState(getLocalDate);
 >
   <Search size={17} className="member-search-icon" />
 
-  <input
-    type="text"
-    value={memberSearch}
-    placeholder="اكتبي اسم العضو أو رقمه..."
-    disabled={saving}
-    autoComplete="off"
-    onFocus={() => setMemberDropdownOpen(true)}
-    onChange={(e) => {
-      setMemberSearch(e.target.value);
-      setSelectedMember("");
-      setMemberDropdownOpen(true);
-    }}
-    onKeyDown={(e) => {
-      if (e.key === "Escape") {
-        setMemberDropdownOpen(false);
-      }
+<input
+  type="text"
+  value={memberSearch}
+  dir={language === "ar" ? "rtl" : "ltr"}
+  style={{
+    direction: language === "ar" ? "rtl" : "ltr",
+    textAlign: language === "ar" ? "right" : "left",
+  }}
+  placeholder={
+    language === "en"
+      ? "Enter member name or ID..."
+      : "اكتبي اسم العضو أو رقمه..."
+  }
+  disabled={saving}
+  autoComplete="off"
+  onFocus={() => setMemberDropdownOpen(true)}
+  onChange={(e) => {
+    setMemberSearch(e.target.value);
+    setSelectedMember("");
+    setMemberDropdownOpen(true);
+  }}
+  onKeyDown={(e) => {
+    if (e.key === "Escape") {
+      setMemberDropdownOpen(false);
+    }
 
-      if (e.key === "Enter" && filteredMembers.length > 0) {
-        e.preventDefault();
+    if (e.key === "Enter" && filteredMembers.length > 0) {
+      e.preventDefault();
 
-        const member = filteredMembers[0];
+      const member = filteredMembers[0];
 
-        setSelectedMember(String(member.Id));
-        setMemberSearch(member.FullName);
-        setMemberDropdownOpen(false);
-      }
-    }}
-  />
+      setSelectedMember(String(member.Id));
+      setMemberSearch(member.FullName);
+      setMemberDropdownOpen(false);
+    }
+  }}
+/>
 
   {memberSearch && (
     <button
@@ -288,53 +304,76 @@ const [paymentDate, setPaymentDate] = useState(getLocalDate);
 
               <div className="section-label">طريقة الدفع</div>
 
-<div className="method-options">
-  <button style={{ fontSize: 15}}
+<div
+  className="method-options"
+  dir={language === "ar" ? "rtl" : "ltr"}
+>
+  <button
     type="button"
+    style={{
+      fontSize: 15,
+      direction: language === "ar" ? "rtl" : "ltr",
+      justifyContent: "center",
+      flexDirection: language === "ar" ? "row-reverse" : "row",
+    }}
     className={`method ${paymentMethod === "CASH" ? "active" : ""}`}
     onClick={() => setPaymentMethod("CASH")}
     disabled={saving}
     aria-pressed={paymentMethod === "CASH"}
   >
     <CreditCard size={16} />
-    نقدًا
+    {language === "en" ? "Cash" : "نقدًا"}
   </button>
 
-  <button style={{ fontSize: 15}}
+  <button
     type="button"
+    style={{
+      fontSize: 15,
+      direction: language === "ar" ? "rtl" : "ltr",
+      justifyContent: "center",
+      flexDirection: language === "ar" ? "row-reverse" : "row",
+    }}
     className={`method ${paymentMethod === "INSTAPAY" ? "active" : ""}`}
     onClick={() => setPaymentMethod("INSTAPAY")}
     disabled={saving}
     aria-pressed={paymentMethod === "INSTAPAY"}
   >
     <Smartphone size={16} />
-    إنستاباي
+    {language === "en" ? "InstaPay" : "إنستاباي"}
   </button>
 </div>
 
-              <div className="form-two">
-                <label>
-                  <span className="field-label">رقم الإيصال</span>
-                  <input
-                    value={reference}
-                    onChange={(e) => setReference(e.target.value)}
-                    placeholder="مثال: RCP-2026-006"
-                    disabled={saving}
-                  />
-                </label>
+             <div className="form-two">
+  <label>
+    <span className="field-label">
+      {language === "en" ? "Receipt Number" : "رقم الإيصال"}
+    </span>
 
-                <label>
-                  <span className="field-label">ملاحظات (اختياري)</span>
-                  <input
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="أضف ملاحظة..."
-                    disabled={saving}
-                  />
-                </label>
-              </div>
+    <input
+      value={reference}
+      onChange={(e) => setReference(e.target.value)}
+      dir="ltr"
+      style={{
+        textAlign: language === "en" ? "left" : "right",
+      }}
+      placeholder={
+        language === "en"
+          ? "Example: RCP-2026-006"
+          : "مثال: RCP-2026-006"
+      }
+      disabled={saving}
+    />
+  </label>
+</div>
 
-              <p style={{ fontSize: 15 }} className="member-form-hint">
+              <p
+                style={{
+                  fontSize: 15,
+                  direction: language === "ar" ? "rtl" : "ltr",
+                  textAlign: language === "ar" ? "right" : "left",
+                }}
+                className="member-form-hint"
+              >
                 سيتم توزيع المبلغ تلقائياً على الالتزامات المستحقة بواسطة
                 النظام.
               </p>
@@ -373,15 +412,7 @@ const [paymentDate, setPaymentDate] = useState(getLocalDate);
         </div>
 
         <footer className="modal-footer">
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={onClose}
-            disabled={saving}
-          >
-            {result ? "إغلاق" : "إلغاء"}
-          </button>
-
+  
           {!result && (
             <button
               type="button"
@@ -393,6 +424,16 @@ const [paymentDate, setPaymentDate] = useState(getLocalDate);
               {saving ? "جارٍ التسجيل..." : "تأكيد تسجيل الدفعة"}
             </button>
           )}
+        <button
+            type="button"
+            className="button button-secondary"
+            onClick={onClose}
+            disabled={saving}
+          >
+            {result ? "إغلاق" : "إلغاء"}
+          </button>
+
+
         </footer>
       </section>
     </div>

@@ -1,6 +1,26 @@
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "");
 
+/**
+ * Resolves an organization logo path returned by the API.
+ * Absolute URLs are preserved; root-relative paths are resolved against
+ * the API host rather than the frontend host.
+ */
+export function getApiAssetUrl(path?: string | null): string | undefined {
+  if (!path?.trim()) return undefined;
+
+  const value = path.trim();
+  if (/^(https?:|data:|blob:)/i.test(value)) return value;
+  if (!API_BASE_URL) return value;
+
+  try {
+    return new URL(value, API_BASE_URL).toString();
+  } catch {
+    return value;
+  }
+}
+
+
 export class ApiError extends Error {
   status: number;
   data?: unknown;
@@ -89,7 +109,10 @@ export async function apiRequest<T>(
   headers.set("ngrok-skip-browser-warning", "true");
 
   if (fetchOptions.body && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
+    // Let the browser set the multipart boundary for FormData requests.
+    if (!(fetchOptions.body instanceof FormData)) {
+      headers.set("Content-Type", "application/json");
+    }
   }
 
   const token = getStoredToken();

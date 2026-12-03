@@ -8,12 +8,14 @@ import {
   Settings,
   LogOut,
   UserRound,
+  Languages,
 } from "lucide-react";
 import { Toaster, toast } from "sonner";
 
 import NewPaymentModal from "../components/payments/NewPaymentModal";
 import Sidebar from "../components/common/Sidebar";
 import { useAuth } from "../context/AuthContext";
+import { useLanguage } from "../context/LanguageContext";
 import { getMembers, type MemberRecord } from "../services/api/membersApi";
 
 type Theme = "light" | "dark";
@@ -41,22 +43,45 @@ export default function DashboardLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const { language, toggleLanguage, t } = useLanguage();
 
-  const title =
-    (
-      {
-        "/dashboard": "لوحة التحكم",
-        "/members": "إدارة الأعضاء",
-        "/payments": "المدفوعات",
-        "/accounts": "دليل الحسابات",
-        "/revenues": "الإيرادات",
-        "/expenses": "المصروفات",
-        "/reports": "التقارير المالية",
-        "/audit-logs": "سجل العمليات",
-        "/admin/organizations": "إدارة المؤسسات",
-        "/settings": "الإعدادات",
-      } as Record<string, string>
-    )[location.pathname] ?? (location.pathname.startsWith("/admin/") ? "إدارة المؤسسات" : "أمانة");
+  // const title = t(
+  //   ({
+  //     "/dashboard": "لوحة التحكم",
+  //     "/members": "إدارة الأعضاء",
+  //     "/payments": "المدفوعات",
+  //     "/accounts": "دليل الحسابات",
+  //     "/revenues": "الإيرادات",
+  //     "/expenses": "المصروفات",
+  //     "/add-member": "إضافة عضو جديد",
+  //     "/audit-logs": "سجل العمليات",
+  //     "/admin/organizations": "إدارة المؤسسات",
+  //     "/settings": "الإعدادات",
+      
+  //   } as Record<string, string>)[location.pathname] ??
+  //     (location.pathname.startsWith("/admin/") ? "إدارة المؤسسات" : "أمانة"),
+  // );
+  const pageTitles: Record<string, string> = {
+  "/dashboard": "لوحة التحكم",
+  "/members": "إدارة الأعضاء",
+  "/payments": "المدفوعات",
+  "/accounts": "دليل الحسابات",
+  "/revenues": "الإيرادات",
+  "/expenses": "المصروفات",
+  "/add-member": "إضافة عضو جديد",
+  "/audit-logs": "سجل العمليات",
+  "/admin/organizations": "إدارة المؤسسات",
+  "/settings": "الإعدادات",
+};
+
+const pageTitle = location.pathname.startsWith("/members/")
+  ? "تفاصيل العضو"
+  : pageTitles[location.pathname] ??
+    (location.pathname.startsWith("/admin/")
+      ? "إدارة المؤسسات"
+      : "أمانة");
+
+const title = t(pageTitle);
 
   useEffect(() => {
     localStorage.setItem("amanah-theme", theme);
@@ -144,12 +169,16 @@ export default function DashboardLayout() {
   };
 
   return (
-    <div className="app-shell" dir="rtl" data-theme={theme}>
+    <div className="app-shell" dir={language === "ar" ? "rtl" : "ltr"} data-theme={theme}>
       <Sidebar mobileNav={mobileNav} onClose={() => setMobileNav(false)} />
 
       <main className="main-area">
         <header className="topbar" dir="ltr">
-          <div className="topbar-start">
+          <div
+  className={`topbar-start ${
+    language === "en" ? "topbar-start-en" : "topbar-start-ar"
+  }`}
+>
             <button
               className="icon-button menu-button"
               onClick={() => setMobileNav(true)}
@@ -160,6 +189,34 @@ export default function DashboardLayout() {
             </button>
 
     
+
+
+       
+            <button
+              className="language-toggle-button"
+              type="button"
+              onClick={toggleLanguage}
+              aria-label={language === "ar" ? "Switch to English" : "التبديل إلى العربية"}
+              title={language === "ar" ? "English" : "العربية"}
+            >
+              <Languages size={17} />
+              <span>{language === "ar" ? "EN" : "عربي"}</span>
+            </button>
+
+            <button
+              className="icon-button theme-toggle-button"
+              type="button"
+              onClick={toggleTheme}
+              aria-label={
+                theme === "light" ? "تفعيل الوضع الداكن" : "تفعيل الوضع الفاتح"
+              }
+              title={theme === "light" ? "الوضع الداكن" : "الوضع الفاتح"}
+            >
+              {theme === "light" ? <Moon size={19} /> : <Sun size={19} />}
+            </button>
+
+            <span className="top-divider" />
+
             <div className="profile-menu-wrapper" ref={profileMenuRef}>
               <button
                 className={`profile profile-trigger ${
@@ -178,71 +235,62 @@ export default function DashboardLayout() {
                   }`}
                 />
 
-                <div className="avatar">م</div>
+                <div className="avatar">
+  {user?.username?.charAt(0).toUpperCase() || "U"}
+</div>
 
                 <div className="profile-copy">
-                  <strong>{user?.username ?? "المستخدم"}</strong>
-                  <span>مسؤول النظام</span>
+                  <strong>{user?.username ?? "المستخدم"}</strong>        
                 </div>
               </button>
 
-              {profileMenuOpen && (
-                <div className="profile-dropdown" dir="rtl" role="menu">
-                  <div className="profile-dropdown-header">
-                    <div className="profile-dropdown-avatar">
-                      <UserRound size={21} />
-                    </div>
+{profileMenuOpen && (
+  <div
+    className={`profile-dropdown ${language === "en" ? "profile-dropdown-en" : ""}`}
+    dir={language === "ar" ? "rtl" : "ltr"}
+    role="menu"
+  >
+    <div className="profile-dropdown-header">
+      <div className="profile-dropdown-avatar">
+        <UserRound size={21} />
+      </div>
 
-                    <div className="profile-dropdown-user">
-                      <strong>{user?.username ?? "المستخدم"}</strong>
-                      <span>مسؤول النظام</span>
-                    </div>
-                  </div>
+      <div className="profile-dropdown-user">
+        <strong>
+          {user?.username ?? (language === "en" ? "User" : "المستخدم")}
+        </strong>
+      </div>
+    </div>
 
-                  <div className="profile-dropdown-divider" />
+    <div className="profile-dropdown-divider" />
 
-                  <button
-                    className="profile-dropdown-item"
-                    type="button"
-                    role="menuitem"
-                    onClick={handleOpenSettings}
-                  >
-                    <Settings size={18} />
-                    <span>الإعدادات</span>
-                  </button>
+    <button
+      className="profile-dropdown-item"
+      type="button"
+      role="menuitem"
+      onClick={handleOpenSettings}
+    >
+      <Settings size={18} />
+      <span>{language === "en" ? "Settings" : "الإعدادات"}</span>
+    </button>
 
-                  <div className="profile-dropdown-divider" />
+    <div className="profile-dropdown-divider" />
 
-                  <button
-                    className="profile-dropdown-item profile-dropdown-logout"
-                    type="button"
-                    role="menuitem"
-                    onClick={handleLogout}
-                  >
-                    <LogOut size={18} />
-                    <span>تسجيل الخروج</span>
-                  </button>
-                </div>
-              )}
+    <button
+      className="profile-dropdown-item profile-dropdown-logout"
+      type="button"
+      role="menuitem"
+      onClick={handleLogout}
+    >
+      <LogOut size={18} />
+      <span>{language === "en" ? "Log Out" : "تسجيل الخروج"}</span>
+    </button>
+  </div>
+)}
             </div>
-
-            <span className="top-divider" />
-
-       
-            <button
-              className="icon-button theme-toggle-button"
-              type="button"
-              onClick={toggleTheme}
-              aria-label={
-                theme === "light" ? "تفعيل الوضع الداكن" : "تفعيل الوضع الفاتح"
-              }
-              title={theme === "light" ? "الوضع الداكن" : "الوضع الفاتح"}
-            >
-              {theme === "light" ? <Moon size={19} /> : <Sun size={19} />}
-            </button>
           </div>
 
-          <div className="top-page-title" dir="rtl">
+          <div className={`top-page-title ${language === "en" ? "top-page-title-en" : ""}`} dir={language === "ar" ? "rtl" : "ltr"}>
             {title}
           </div>
         </header>
@@ -261,8 +309,8 @@ export default function DashboardLayout() {
           />
 
           <footer className="page-footer">
-            أمانة لإدارة الالتزامات المالية <span>•</span> جميع الحقوق محفوظة
-            2024
+            إدارة الالتزامات المالية <span>•</span> جميع الحقوق محفوظة
+            2026
           </footer>
         </div>
       </main>
@@ -279,7 +327,7 @@ export default function DashboardLayout() {
         />
       )}
 
-      <Toaster position="top-left" richColors theme={theme} />
+      <Toaster position={language === "ar" ? "top-left" : "top-right"} richColors theme={theme} />
     </div>
   );
 }

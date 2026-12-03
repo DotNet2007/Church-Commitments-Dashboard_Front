@@ -16,8 +16,8 @@ import {
 import { moneyToCents, centsToMoney } from "../../services/api/commitmentsApi";
 import { toast } from "sonner";
 import PageTitle from "../../components/common/PageTitle";
-import { getMembers, type MemberRecord } from "../../services/api/membersApi";
 import { money } from "../../utils/formatters";
+
 import {
   getPayments,
   getPaymentById,
@@ -27,12 +27,17 @@ import {
   type PaginationMeta,
 } from "../../services/api/paymentsApi";
 
+import { useLanguage } from "../../context/LanguageContext";
 export default function PaymentsPage({ onAdd }: { onAdd: () => void }) {
+  const { language , t  } = useLanguage();
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
-  const [membersById, setMembersById] = useState<Record<number, MemberRecord>>({});
   const [page, setPage] = useState(1);
   const [limit] = useState(10);
 
+
+const isEnglish = language === "en";
+const direction = isEnglish ? "ltr" : "rtl";
+const alignment = isEnglish ? "left" : "right";
   const [meta, setMeta] = useState<PaginationMeta>({
     total: 0,
     page: 1,
@@ -64,33 +69,6 @@ export default function PaymentsPage({ onAdd }: { onAdd: () => void }) {
     };
   }, [search]);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadMembers = async () => {
-      try {
-        const members = await getMembers();
-        if (!cancelled) {
-          setMembersById(
-            Object.fromEntries(members.map((member) => [member.Id, member])),
-          );
-        }
-      } catch (error) {
-        if (!cancelled) {
-          toast.error(
-            error instanceof Error
-              ? `تعذر تحميل تواريخ بداية الالتزام: ${error.message}`
-              : "تعذر تحميل تواريخ بداية الالتزام",
-          );
-        }
-      }
-    };
-
-    void loadMembers();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -116,11 +94,13 @@ export default function PaymentsPage({ onAdd }: { onAdd: () => void }) {
         }
       } catch (error) {
         if (!cancelled) {
-          toast.error(
-            error instanceof Error
-              ? error.message
-              : "تعذر تحميل المدفوعات",
-          );
+         toast.error(
+  t(
+    error instanceof Error
+      ? error.message
+      : "تعذر تحميل المدفوعات"
+  )
+);
         }
       } finally {
         if (!cancelled) {
@@ -145,61 +125,43 @@ export default function PaymentsPage({ onAdd }: { onAdd: () => void }) {
 const totalAmount = centsToMoney(totalAmountCents);
 
   const formatDate = (date: string) =>
-    new Intl.DateTimeFormat("ar-EG", {
+    new Intl.DateTimeFormat(language === "ar" ? "ar-EG" : "en-US", {
       day: "numeric",
       month: "short",
       year: "numeric",
     }).format(new Date(date));
 
   const formatMonth = (date: string) =>
-    new Intl.DateTimeFormat("ar-EG", {
+    new Intl.DateTimeFormat(language === "ar" ? "ar-EG" : "en-US", {
       month: "long",
       year: "numeric",
     }).format(new Date(date));
 
-  const getCommitmentStartDate = (payment: PaymentRecord) => {
-    const member = membersById[payment.MemberId];
-    const commitments = member?.Commitments ?? [];
-    if (commitments.length === 0) return "—";
-
-    const allocatedCommitmentIds = new Set(
-      (payment.Allocations ?? []).map((allocation) => allocation.CommitmentId),
-    );
-
-    const linkedCommitments = commitments
-      .filter((commitment) => allocatedCommitmentIds.has(commitment.Id))
-      .sort((a, b) => a.EffectiveFrom.localeCompare(b.EffectiveFrom));
-
-    const commitment =
-      linkedCommitments[0] ??
-      [...commitments].sort((a, b) =>
-        b.EffectiveFrom.localeCompare(a.EffectiveFrom),
-      )[0];
-
-    return commitment ? formatDate(commitment.EffectiveFrom) : "—";
-  };
-
-  const getPaymentMethod = (method: string) => {
-    switch (method) {
-      case "CASH":
-        return "نقداً";
-      case "INSTAPAY":
-        return "إنستاباي";
-      default:
-        return method;
-    }
-  };
+const getPaymentMethod = (method: string) => {
+  switch (method) {
+    case "CASH":
+      return isEnglish ? "Cash" : "نقداً";
+    case "BANK":
+      return isEnglish ? "Bank" : "بنك";
+    case "INSTAPAY":
+      return "InstaPay";
+    default:
+      return method;
+  }
+};
 
   const openPaymentDetails = async (id: number) => {
     try {
       const payment = await getPaymentById(id);
       setSelectedPayment(payment);
     } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "تعذر تحميل تفاصيل الدفعة",
-      );
+   toast.error(
+  t(
+    error instanceof Error
+      ? error.message
+      : "تعذر تحميل تفاصيل الدفعة"
+  )
+);
     }
   };
 
@@ -214,21 +176,23 @@ const totalAmount = centsToMoney(totalAmountCents);
     if (!editingPayment) return;
 
     const amount = Number(editAmount);
-    if (
-      !Number.isFinite(amount) ||
-      amount <= 0 ||
-      !/^\\d+(\\.\\d{1,2})?$/.test(editAmount.trim())
-    ) {
-      toast.error("يرجى إدخال مبلغ أكبر من صفر وبحد أقصى منزلتين عشريتين");
-      return;
-    }
+   if (
+  !Number.isFinite(amount) ||
+  amount <= 0 ||
+  !/^\d+(\.\d{1,2})?$/.test(editAmount.trim())
+) {
+  toast.error(
+    t("يرجى إدخال مبلغ أكبر من صفر وبحد أقصى منزلتين عشريتين")
+  );
+  return;
+}
 
     const body: { ReceiptNumber?: string; PaymentMethod?: string; Amount?: number } = {};
     const nextReceipt = editReceiptNumber.trim();
-    if (!nextReceipt) {
-      toast.error("يرجى إدخال رقم الإيصال");
-      return;
-    }
+   if (!nextReceipt) {
+  toast.error(t("يرجى إدخال رقم الإيصال"));
+  return;
+}
     if (nextReceipt !== editingPayment.ReceiptNumber) body.ReceiptNumber = nextReceipt;
     if (editPaymentMethod !== editingPayment.PaymentMethod) body.PaymentMethod = editPaymentMethod;
     if (amount !== Number(editingPayment.Amount)) body.Amount = amount;
@@ -257,18 +221,26 @@ const totalAmount = centsToMoney(totalAmountCents);
       window.dispatchEvent(new CustomEvent("amanah:payment-updated", {
         detail: { memberId: updated.MemberId },
       }));
-      toast.success("تم تحديث الدفعة وإعادة تحميل التوزيعات بنجاح");
+      toast.success(
+  t("تم تحديث الدفعة وإعادة تحميل التوزيعات بنجاح")
+);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "تعذر تحديث الدفعة");
+      toast.error(
+  t(error instanceof Error ? error.message : "تعذر تحديث الدفعة")
+);
     } finally {
       setSavingEdit(false);
     }
   };
 
   const handleDeletePayment = async (payment: PaymentRecord) => {
-  const confirmed = window.confirm(
-  `هل أنت متأكد من حذف العضو "${payment.Member?.FullName ?? "غير معروف"}"؟`,
+const confirmed = window.confirm(
+  isEnglish
+    ? `Are you sure you want to delete the payment for "${payment.Member?.FullName ?? "Unknown"}"?`
+    : `هل أنت متأكد من حذف دفعة العضو "${payment.Member?.FullName ?? "غير معروف"}"؟`
 );
+
+if (!confirmed) return;
     if (!confirmed) return;
 
     setDeletingPaymentId(payment.Id);
@@ -280,9 +252,11 @@ const totalAmount = centsToMoney(totalAmountCents);
       window.dispatchEvent(new CustomEvent("amanah:payment-deleted", {
         detail: { memberId: payment.MemberId },
       }));
-      toast.success("تم حذف الدفعة بنجاح");
+     toast.success(t("تم حذف الدفعة بنجاح"));
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "تعذر حذف الدفعة");
+     toast.error(
+  t(error instanceof Error ? error.message : "تعذر حذف الدفعة")
+);
     } finally {
       setDeletingPaymentId(null);
     }
@@ -369,7 +343,7 @@ const totalAmount = centsToMoney(totalAmountCents);
                 <tr>
                   <th>اسم العضو</th>
                   <th className="payment-centered-cell">المبلغ</th>
-                  <th className="payment-centered-cell">تاريخ بداية الالتزام</th>
+                  <th className="payment-centered-cell">{isEnglish ? "Payment Date" : "تاريخ الدفع"}</th>
                   <th className="payment-centered-cell">طريقة الدفع</th>
                   <th className="payment-centered-cell">رقم الإيصال</th>
                   <th className="actions-column payment-centered-cell">الإجراءات</th>
@@ -400,7 +374,7 @@ const totalAmount = centsToMoney(totalAmountCents);
                         {money(Number(payment.Amount))}
                       </td>
 
-                      <td className="font-bold text-[#554A61] payment-centered-cell">{getCommitmentStartDate(payment)}</td>
+                      <td className="font-bold text-[#554A61] payment-centered-cell">{payment.PaymentDate ? formatDate(payment.PaymentDate) : "—"}</td>
 
                       <td className="payment-centered-cell payment-method-cell">
                         {getPaymentMethod(payment.PaymentMethod)}
@@ -449,29 +423,31 @@ const totalAmount = centsToMoney(totalAmountCents);
               </tbody>
             </table>
           </div>
-          <div className="pagination-controls">
-            <button
-              type="button"
-              className="button button-secondary"
-              disabled={!meta.hasPreviousPage || loading}
-              onClick={() => setPage((current) => current - 1)}
-            >
-              السابق
-            </button>
+          <div className="pagination-controls" dir={direction}>
+  <button
+    type="button"
+    className="button button-secondary"
+    disabled={!meta.hasPreviousPage || loading}
+    onClick={() => setPage((current) => current - 1)}
+  >
+    {isEnglish ? "Previous" : "السابق"}
+  </button>
 
-            <span>
-              صفحة {meta.page} من {meta.totalPages}
-            </span>
+  <span>
+    {isEnglish
+      ? `Page ${meta.page} of ${meta.totalPages}`
+      : `صفحة ${meta.page} من ${meta.totalPages}`}
+  </span>
 
-            <button
-              type="button"
-              className="button button-secondary"
-              disabled={!meta.hasNextPage || loading}
-              onClick={() => setPage((current) => current + 1)}
-            >
-              التالي
-            </button>
-          </div>
+  <button
+    type="button"
+    className="button button-secondary"
+    disabled={!meta.hasNextPage || loading}
+    onClick={() => setPage((current) => current + 1)}
+  >
+    {isEnglish ? "Next" : "التالي"}
+  </button>
+</div>
         </div>
       </section>
 
@@ -485,181 +461,309 @@ const totalAmount = centsToMoney(totalAmountCents);
             }
           }}
         >
-          <section
-            className="payment-modal"
-            role="dialog"
-            aria-modal="true"
-          >
-            <header className="modal-header">
-              <div>
-                <div className="eyebrow">تفاصيل المعاملة</div>
-                <h2>بيانات الدفعة</h2>
-              </div>
+         <section
+  className="payment-modal"
+  role="dialog"
+  aria-modal="true"
+  dir={direction}
+  style={{
+    direction,
+    textAlign: alignment,
+  }}
+>
+  <header
+    className="modal-header"
+    style={{ direction, textAlign: alignment }}
+  >
+    <div>
+      <div className="eyebrow">
+        {isEnglish ? "Transaction Details" : "تفاصيل المعاملة"}
+      </div>
 
-              <button
-                type="button"
-                className="icon-button"
-                onClick={() => setSelectedPayment(null)}
-                aria-label="إغلاق"
-              >
-                <X size={19} />
-              </button>
-            </header>
+      <h2>
+        {isEnglish ? "Payment Information" : "بيانات الدفعة"}
+      </h2>
+    </div>
 
-            <div className="modal-body">
-              <div className="allocation-box">
-                <div style={{ fontSize: 15 }} className="allocation-row">
-                  <span>اسم العضو</span>
-                  <b>{selectedPayment.Member.FullName}</b>
-                </div>
+    <button
+      type="button"
+      className="icon-button"
+      onClick={() => setSelectedPayment(null)}
+      aria-label={isEnglish ? "Close" : "إغلاق"}
+    >
+      <X size={19} />
+    </button>
+  </header>
 
-                <div style={{ fontSize: 15 }} className="allocation-row">
-                  <span>رقم الإيصال</span>
-                  <b>{selectedPayment.ReceiptNumber}</b>
-                </div>
+  <div className="modal-body">
+    <div className="allocation-box">
+      <div
+        className="allocation-row"
+        style={{ fontSize: 15, direction }}
+      >
+        <span>{isEnglish ? "Member Name" : "اسم العضو"}</span>
+        <b>{selectedPayment.Member.FullName}</b>
+      </div>
 
-                <div style={{ fontSize: 15 }} className="allocation-row">
-                  <span>المبلغ</span>
-                  <b>{money(Number(selectedPayment.Amount))}</b>
-                </div>
+      <div
+        className="allocation-row"
+        style={{ fontSize: 15, direction }}
+      >
+        <span>{isEnglish ? "Receipt Number" : "رقم الإيصال"}</span>
+        <b>{selectedPayment.ReceiptNumber}</b>
+      </div>
 
-                <div style={{ fontSize: 15 }} className="allocation-row">
-                  <span>تاريخ الدفع</span>
-                  <b>{formatDate(selectedPayment.PaymentDate)}</b>
-                </div>
+      <div
+        className="allocation-row"
+        style={{ fontSize: 15, direction }}
+      >
+        <span>{isEnglish ? "Amount" : "المبلغ"}</span>
+        <b>{money(Number(selectedPayment.Amount))}</b>
+      </div>
 
-                <div style={{ fontSize: 15 }} className="allocation-row">
-                  <span>طريقة الدفع</span>
-                  <b>{getPaymentMethod(selectedPayment.PaymentMethod)}</b>
-                </div>
+      <div
+        className="allocation-row"
+        style={{ fontSize: 15, direction }}
+      >
+        <span>{isEnglish ? "Payment Date" : "تاريخ الدفع"}</span>
+        <b>{formatDate(selectedPayment.PaymentDate)}</b>
+      </div>
 
-                {selectedPayment.Notes && (
-                  <div style={{ fontSize: 15 }} className="allocation-row">
-                    <span>ملاحظات</span>
-                    <b>{selectedPayment.Notes}</b>
-                  </div>
-                )}
+      <div
+        className="allocation-row"
+        style={{ fontSize: 15, direction }}
+      >
+        <span>{isEnglish ? "Payment Method" : "طريقة الدفع"}</span>
+        <b>{getPaymentMethod(selectedPayment.PaymentMethod)}</b>
+      </div>
 
-                <div style={{ fontSize: 20 }} className="section-label">
-                  توزيع الدفعة
-                </div>
+      {selectedPayment.Notes && (
+        <div
+          className="allocation-row"
+          style={{ fontSize: 15, direction }}
+        >
+          <span>{isEnglish ? "Notes" : "ملاحظات"}</span>
+          {/* <b>{selectedPayment.Notes}</b> */}
+          <b>-</b>
+        </div>
+      )}
 
-                {selectedPayment.Allocations.map((allocation) => (
-                  <div style={{ fontSize: 15 }} className="allocation-row" key={allocation.Id}>
-                    <span>{formatMonth(allocation.PeriodMonth)}</span>
-                    <b>{money(Number(allocation.AllocatedAmount))}</b>
-                  </div>
-                ))}
-              </div>
-            </div>
+      <div
+        className="section-label"
+        style={{
+          fontSize: 20,
+          direction,
+          textAlign: alignment,
+        }}
+      >
+        {isEnglish ? "Payment Allocation" : "توزيع الدفعة"}
+      </div>
 
-            <footer className="modal-footer">
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => setSelectedPayment(null)}
-              >
-                إغلاق
-              </button>
-            </footer>
-          </section>
+      {selectedPayment.Allocations.map((allocation) => (
+        <div
+          className="allocation-row"
+          style={{ fontSize: 15, direction }}
+          key={allocation.Id}
+        >
+          <span>{formatMonth(allocation.PeriodMonth)}</span>
+          <b>{money(Number(allocation.AllocatedAmount))}</b>
+        </div>
+      ))}
+    </div>
+  </div>
+
+  <footer
+    className="modal-footer"
+    style={{
+      direction,
+      display: "flex",
+      justifyContent: "flex-end",
+    }}
+  >
+    <button
+      type="button"
+      className="button button-secondary"
+      onClick={() => setSelectedPayment(null)}
+    >
+      {isEnglish ? "Close" : "إغلاق"}
+    </button>
+  </footer>
+</section>
         </div>
       )}
 
       {/* Edit Payment */}
-      {editingPayment && (
-        <div className="modal-backdrop" onMouseDown={(e) => {
-          if (e.target === e.currentTarget && !savingEdit) setEditingPayment(null);
-        }}>
-          <section className="payment-modal" role="dialog" aria-modal="true">
-            <header className="payment-edit-header">
-              <div className="payment-edit-heading">
-                <span className="payment-edit-eyebrow">المدفوعات / تعديل معاملة</span>
-                <h2>تعديل الدفعة</h2>
-                <p>حدّث بيانات الإيصال أو طريقة الدفع أو قيمة الدفعة</p>
-              </div>
-              <button
-                type="button"
-                className="payment-edit-close"
-                onClick={() => setEditingPayment(null)}
-                disabled={savingEdit}
-                aria-label="إغلاق"
-              >
-                <X size={19} />
-              </button>
-            </header>
+     {editingPayment && (
+  <div
+    className="modal-backdrop"
+    dir={direction}
+    onMouseDown={(e) => {
+      if (e.target === e.currentTarget && !savingEdit) {
+        setEditingPayment(null);
+      }
+    }}
+  >
+    <section
+      className="payment-modal"
+      role="dialog"
+      aria-modal="true"
+      dir={direction}
+      style={{ direction, textAlign: alignment }}
+    >
+      <header
+        className="payment-edit-header"
+        style={{ direction, textAlign: alignment }}
+      >
+        <div className="payment-edit-heading">
+          <span className="payment-edit-eyebrow">
+            {isEnglish
+              ? "Payments / Edit Transaction"
+              : "المدفوعات / تعديل معاملة"}
+          </span>
 
-            <div className="payment-edit-body">
-              <div className="payment-edit-fields">
-                <label className="payment-edit-field">
-                  <span>رقم الإيصال</span>
-                  <input
-                    value={editReceiptNumber}
-                    onChange={(e) => setEditReceiptNumber(e.target.value)}
-                    disabled={savingEdit}
-                    placeholder="أدخل رقم الإيصال"
-                    dir="auto"
-                  />
-                </label>
+          <h2>
+            {isEnglish ? "Edit Payment" : "تعديل الدفعة"}
+          </h2>
 
-                <label className="payment-edit-field">
-                  <span>طريقة الدفع</span>
-                  <select
-                    value={editPaymentMethod}
-                    onChange={(e) => setEditPaymentMethod(e.target.value)}
-                    disabled={savingEdit}
-                  >
-                    <option value="CASH">نقدًا</option>
-                    <option value="INSTAPAY">إنستاباي</option>
-                  </select>
-                </label>
-
-                <label className="payment-edit-field payment-edit-amount-field">
-                  <span>المبلغ (ج.م)</span>
-                  <div className="payment-edit-amount-wrap">
-                    <input
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      value={editAmount}
-                      onChange={(e) => setEditAmount(e.target.value)}
-                      disabled={savingEdit}
-                      placeholder="0.00"
-                      inputMode="decimal"
-                    />
-                    <span>ج.م</span>
-                  </div>
-                </label>
-              </div>
-
-              <div className="payment-edit-notice">
-                <span className="payment-edit-notice-icon">i</span>
-                <p>عند تغيير المبلغ، سيعيد النظام توزيع مدفوعات العضو بالكامل وتحديث الرصيد والتوزيعات تلقائيًا.</p>
-              </div>
-            </div>
-
-            <footer className="payment-edit-footer">
-              <button
-                type="button"
-                className="payment-edit-cancel"
-                onClick={() => setEditingPayment(null)}
-                disabled={savingEdit}
-              >
-                إلغاء
-              </button>
-              <button
-                type="button"
-                className="payment-edit-save"
-                onClick={() => void savePaymentChanges()}
-                disabled={savingEdit}
-              >
-                <Save size={17} />
-                {savingEdit ? "جارٍ حفظ التعديلات..." : "حفظ التعديلات"}
-              </button>
-            </footer>
-          </section>
+          <p>
+            {isEnglish
+              ? "Update the receipt details, payment method, or payment amount."
+              : "حدّث بيانات الإيصال أو طريقة الدفع أو قيمة الدفعة"}
+          </p>
         </div>
-      )}
+
+        <button
+          type="button"
+          className="payment-edit-close"
+          onClick={() => setEditingPayment(null)}
+          disabled={savingEdit}
+          aria-label={isEnglish ? "Close" : "إغلاق"}
+        >
+          <X size={19} />
+        </button>
+      </header>
+
+      <div className="payment-edit-body">
+        <div className="payment-edit-fields">
+          <label className="payment-edit-field">
+            <span>
+              {isEnglish ? "Receipt Number" : "رقم الإيصال"}
+            </span>
+
+            <input
+              value={editReceiptNumber}
+              onChange={(e) => setEditReceiptNumber(e.target.value)}
+              disabled={savingEdit}
+              placeholder={
+                isEnglish
+                  ? "Enter receipt number"
+                  : "أدخل رقم الإيصال"
+              }
+              dir="ltr"
+              style={{ textAlign: alignment }}
+            />
+          </label>
+
+          <label className="payment-edit-field">
+            <span>
+              {isEnglish ? "Payment Method" : "طريقة الدفع"}
+            </span>
+
+            <select
+              value={editPaymentMethod}
+              onChange={(e) => setEditPaymentMethod(e.target.value)}
+              disabled={savingEdit}
+              dir={direction}
+              style={{ textAlign: alignment }}
+            >
+              <option value="CASH">
+                {isEnglish ? "Cash" : "نقدًا"}
+              </option>
+
+              <option value="INSTAPAY">
+                {isEnglish ? "InstaPay" : "إنستاباي"}
+              </option>
+            </select>
+          </label>
+
+          <label className="payment-edit-field payment-edit-amount-field">
+            <span>
+              {isEnglish ? "Amount (EGP)" : "المبلغ (ج.م)"}
+            </span>
+
+            <div className="payment-edit-amount-wrap">
+              <input
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={editAmount}
+                onChange={(e) => setEditAmount(e.target.value)}
+                disabled={savingEdit}
+                placeholder="0.00"
+                inputMode="decimal"
+                dir="ltr"
+                style={{ textAlign: alignment }}
+              />
+
+              <span>{isEnglish ? "EGP" : "ج.م"}</span>
+            </div>
+          </label>
+        </div>
+
+        <div
+          className="payment-edit-notice"
+          dir={direction}
+          style={{ textAlign: alignment }}
+        >
+          <span className="payment-edit-notice-icon">i</span>
+
+          <p>
+            {isEnglish
+              ? "When the amount changes, the system will automatically redistribute all of the member's payments and update the balance and allocations."
+              : "عند تغيير المبلغ، سيعيد النظام توزيع مدفوعات العضو بالكامل وتحديث الرصيد والتوزيعات تلقائيًا."}
+          </p>
+        </div>
+      </div>
+
+      <footer
+        className="payment-edit-footer"
+        style={{
+          direction,
+          display: "flex",
+          justifyContent: "flex-end",
+          gap: "12px",
+        }}
+      >
+        
+        <button
+          type="button"
+          className="payment-edit-save"
+          onClick={() => void savePaymentChanges()}
+          disabled={savingEdit}
+        >
+          <Save size={17} />
+
+          {savingEdit
+            ? isEnglish
+              ? "Saving Changes..."
+              : "جارٍ حفظ التعديلات..."
+            : isEnglish
+              ? "Save Changes"
+              : "حفظ التعديلات"}
+        </button>
+        <button
+          type="button"
+          className="payment-edit-cancel"
+          onClick={() => setEditingPayment(null)}
+          disabled={savingEdit}
+        >
+          {isEnglish ? "Cancel" : "إلغاء"}
+        </button>
+
+      </footer>
+    </section>
+  </div>
+)}
     </>
   );
 }

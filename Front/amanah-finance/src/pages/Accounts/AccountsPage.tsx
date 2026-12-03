@@ -382,7 +382,7 @@ export default function AccountsPage({
             <FolderTree size={18} />
           </span>
           <div>
-            <small>إجمالي الحسابات</small>
+            <p style={{ fontSize: 17, fontWeight: 'bold' }}>إجمالي الحسابات</p>
             <strong>{allAccounts.length}</strong>
           </div>
         </article>
@@ -391,7 +391,7 @@ export default function AccountsPage({
             <Wallet size={18} />
           </span>
           <div>
-            <small>حسابات الإيرادات</small>
+            <p style={{ fontSize: 17, fontWeight: 'bold' }}>حسابات الإيرادات</p>
             <strong>{incomeCount}</strong>
           </div>
         </article>
@@ -400,7 +400,7 @@ export default function AccountsPage({
             <Wallet size={18} />
           </span>
           <div>
-            <small>حسابات المصروفات</small>
+            <p style={{ fontSize: 17, fontWeight: 'bold' }}>حسابات المصروفات</p>
             <strong>{expenseCount}</strong>
           </div>
         </article>
@@ -409,7 +409,7 @@ export default function AccountsPage({
             <Power size={18} />
           </span>
           <div>
-            <small>نشط / غير نشط</small>
+            <p style={{ fontSize: 17, fontWeight: 'bold' }}>نشط / غير نشط</p>
             <strong>
               {activeCount} / {inactiveCount}
             </strong>
@@ -457,7 +457,7 @@ export default function AccountsPage({
           <div>
             <h2>الحسابات حسب الهيكل</h2>
             <p>
-              {visibleCount} حساب ظاهر من {allAccounts.length}
+              {visibleCount}   حساب ظاهر من   {allAccounts.length}
             </p>
           </div>
           <div className="account-tree-toolbar">

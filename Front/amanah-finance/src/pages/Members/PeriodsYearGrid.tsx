@@ -9,17 +9,14 @@ import {
 import type { CommitmentPeriod } from "../../services/api/commitmentsApi";
 import type { MemberPaymentAllocation } from "../../services/api/paymentsApi";
 
+import { useLanguage } from "../../context/LanguageContext";
 const money = (value: string | number) =>
-  `${Number(value).toLocaleString("en-EG", { maximumFractionDigits: 2 })} ج.م`;
+  `${Number(value).toLocaleString("en-EG", { maximumFractionDigits: 2 })} ${
+    document.documentElement.lang === "en" ? "EGP" : "ج.م"
+  }`;
 
 // "YYYY-MM" من أي تاريخ ISO (بدون مشاكل المنطقة الزمنية)
 const monthKey = (value: string) => value.slice(0, 7);
-
-const monthNames = Array.from({ length: 12 }, (_, index) =>
-  new Intl.DateTimeFormat("ar-EG", { month: "long" }).format(
-    new Date(2026, index, 1),
-  ),
-);
 
 type Tone = "paid" | "partial" | "late" | "pending" | "empty";
 
@@ -73,6 +70,12 @@ export default function PeriodsYearGrid({
   periods: CommitmentPeriod[];
   allocations: MemberPaymentAllocation[];
 }) {
+  const { language } = useLanguage();
+  const monthNames = Array.from({ length: 12 }, (_, index) =>
+    new Intl.DateTimeFormat(language === "ar" ? "ar-EG" : "en-US", {
+      month: "long",
+    }).format(new Date(2026, index, 1)),
+  );
   const currentYear = new Date().getFullYear();
 
   // كل السنوات التي تلمسها الفترات
@@ -137,23 +140,23 @@ export default function PeriodsYearGrid({
       <div className="panel" style={{ padding: 20 }} dir="rtl">
 <div
   className="mb-4 flex items-center justify-between gap-3"
-  dir="rtl"
+  dir={language === "ar" ? "rtl" : "ltr"}
 >
   <h2 className="flex shrink-0 items-center gap-2 whitespace-nowrap text-[17px] font-bold text-[#7E62A8]">
     <CalendarDays size={17} />
-    فترات الالتزام والسداد
+    {language === "ar"
+      ? "فترات الالتزام والسداد"
+      : "Obligation and Payment Periods"}
   </h2>
 
   <select
     value={year}
     onChange={(event) => setPickedYear(Number(event.target.value))}
-    aria-label="السنة"
+    aria-label={language === "ar" ? "السنة" : "Year"}
     style={{
       width: 84,
       minWidth: 84,
       flex: "0 0 84px",
-      marginRight: "auto",
-      marginLeft: 0,
     }}
     className="h-8 rounded-[8px] border border-[#E8E0F0] bg-white px-2 text-[13px] font-bold text-[#7E62A8] outline-none focus:border-[#9B82C4]"
   >

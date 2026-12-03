@@ -1,3 +1,4 @@
+
 import { useEffect, useState, type FormEvent } from "react";
 import { CheckCircle2, X } from "lucide-react";
 import type {
@@ -5,6 +6,7 @@ import type {
   CommitmentFrequency,
 } from "../../services/api/membersApi";
 import { toast } from "sonner";
+import { useLanguage } from "../../context/LanguageContext";
 export interface MemberFormValues {
   FullName: string;
   Phone: string;
@@ -14,9 +16,15 @@ export interface MemberFormValues {
   Frequency: CommitmentFrequency;
   EffectiveFrom: string;
 }
+const originalDemoNote =
+  "Fictional demo record. Safe to edit or delete.";
+
+const translatedDemoNote =
+  "بيانات تجريبية وهمية، يمكنك تعديلها أو حذفها بأمان.";
+
 
 type Props = {
-  member?: MemberRecord | null;
+  member: MemberRecord | null;
   saving: boolean;
   onClose: () => void;
   onSubmit: (values: MemberFormValues) => void;
@@ -24,13 +32,14 @@ type Props = {
 
 const today = new Date();
 
-const dateValue = (value?: string) => (value ? value.slice(0, 10) : "");
-
 const todayValue = [
   today.getFullYear(),
   String(today.getMonth() + 1).padStart(2, "0"),
   String(today.getDate()).padStart(2, "0"),
 ].join("-");
+
+const dateValue = (value?: string) =>
+  value ? value.slice(0, 10) : "";
 
 export default function MemberFormModal({
   member,
@@ -38,6 +47,11 @@ export default function MemberFormModal({
   onClose,
   onSubmit,
 }: Props) {
+  const { language } = useLanguage();
+  const isEnglish = language === "en";
+  const direction = isEnglish ? "ltr" : "rtl";
+  const alignment = isEnglish ? "left" : "right";
+
   const [values, setValues] = useState<MemberFormValues>({
     FullName: "",
     Phone: "",
@@ -47,6 +61,11 @@ export default function MemberFormModal({
     Frequency: "MONTHLY",
     EffectiveFrom: todayValue,
   });
+
+  const displayedNotes =
+  !isEnglish && values.Notes === originalDemoNote
+    ? translatedDemoNote
+    : values.Notes;
 
   useEffect(() => {
     if (!member) {
@@ -73,9 +92,13 @@ export default function MemberFormModal({
       Phone: member.Phone ?? "",
       JoiningDate: dateValue(member.JoiningDate),
       Notes: member.Notes ?? "",
-      AmountPerPeriod: latest ? String(latest.AmountPerPeriod) : "",
+      AmountPerPeriod: latest
+        ? String(latest.AmountPerPeriod)
+        : "",
       Frequency: latest?.Frequency ?? "MONTHLY",
-      EffectiveFrom: latest ? dateValue(latest.EffectiveFrom) : todayValue,
+      EffectiveFrom: latest
+        ? dateValue(latest.EffectiveFrom)
+        : todayValue,
     });
   }, [member]);
 
@@ -93,24 +116,58 @@ export default function MemberFormModal({
       const amountText = values.AmountPerPeriod.trim();
 
       if (!/^\d+(\.\d{1,2})?$/.test(amountText)) {
-        toast.error("أدخل مبلغًا صحيحًا بحد أقصى منزلتين عشريتين");
+        toast.error(
+          isEnglish
+            ? "Enter a valid amount with up to two decimal places."
+            : "أدخل مبلغًا صحيحًا بحد أقصى منزلتين عشريتين",
+        );
         return;
       }
 
       const [whole, decimal = ""] = amountText.split(".");
-      const cents = Number(whole) * 100 + Number(decimal.padEnd(2, "0"));
+      const cents =
+        Number(whole) * 100 +
+        Number(decimal.padEnd(2, "0"));
 
       if (!Number.isSafeInteger(cents) || cents <= 0) {
-        toast.error("قيمة الالتزام غير صحيحة");
+        toast.error(
+          isEnglish
+            ? "Invalid obligation amount."
+            : "قيمة الالتزام غير صحيحة",
+        );
         return;
       }
     }
+
     onSubmit(values);
   };
+
+  const frequencies: {
+    value: CommitmentFrequency;
+    label: string;
+  }[] = [
+    {
+      value: "MONTHLY",
+      label: isEnglish ? "Monthly" : "شهري",
+    },
+    {
+      value: "QUARTERLY",
+      label: isEnglish ? "Quarterly" : "ربع سنوي",
+    },
+    {
+      value: "HALF_YEARLY",
+      label: isEnglish ? "Half-Yearly" : "نصف سنوي",
+    },
+    {
+      value: "YEARLY",
+      label: isEnglish ? "Yearly" : "سنوي",
+    },
+  ];
 
   return (
     <div
       className="modal-backdrop"
+      dir={direction}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !saving) {
           onClose();
@@ -118,16 +175,35 @@ export default function MemberFormModal({
       }}
     >
       <section
-        className="payment-modal member-form-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="member-form-title"
-      >
-        <header className="modal-header">
+  className="payment-modal member-form-modal"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="member-form-title"
+  dir={direction}
+  style={{ direction, textAlign: alignment }}
+>
+        <header
+          className="modal-header"
+          style={{
+            direction,
+            textAlign: alignment,
+          }}
+        >
           <div>
-            <div className="eyebrow">دليل الأعضاء</div>
+            <div className="eyebrow">
+              {isEnglish
+                ? "Members Directory"
+                : "دليل الأعضاء"}
+            </div>
+
             <h2 id="member-form-title">
-              {member ? "تعديل بيانات العضو" : "إضافة عضو جديد"}
+              {member
+                ? isEnglish
+                  ? "Edit Member Details"
+                  : "تعديل بيانات العضو"
+                : isEnglish
+                  ? "Add New Member"
+                  : "إضافة عضو جديد"}
             </h2>
           </div>
 
@@ -136,7 +212,7 @@ export default function MemberFormModal({
             className="icon-button"
             onClick={onClose}
             disabled={saving}
-            aria-label="إغلاق"
+            aria-label={isEnglish ? "Close" : "إغلاق"}
           >
             <X size={19} />
           </button>
@@ -144,45 +220,75 @@ export default function MemberFormModal({
 
         <form onSubmit={submit}>
           <div className="modal-body member-form-body">
-            <div className="member-form-grid">
-              <label>
-                <span className="field-label">اسم العضو *</span>
-                <input
-                  required
-                  minLength={2}
-                  maxLength={150}
-                  value={values.FullName}
-                  onChange={(e) => set("FullName", e.target.value)}
-                  placeholder="الاسم بالكامل"
-                />
-              </label>
+            <div
+  className="member-form-grid"
+  dir={direction}
+  style={{ direction }}
+>
+        <label style={{ textAlign: alignment }}>
+  <span className="field-label">
+    {isEnglish ? "Member Name *" : "اسم العضو *"}
+  </span>
 
-              <label>
-                <span className="field-label">رقم الهاتف</span>
+  <input
+    required
+    minLength={2}
+    maxLength={150}
+    value={values.FullName}
+    onChange={(e) => set("FullName", e.target.value)}
+    placeholder={isEnglish ? "Full name" : "الاسم بالكامل"}
+    dir={direction}
+    style={{ textAlign: alignment }}
+  />
+</label>
+
+              <label style={{ textAlign: alignment }}>
+                <span className="field-label">
+                  {isEnglish ? "Phone Number" : "رقم الهاتف"}
+                </span>
+
                 <input
                   maxLength={30}
                   value={values.Phone}
-                  onChange={(e) => set("Phone", e.target.value)}
-                  placeholder="رقم الهاتف"
+                  onChange={(e) =>
+                    set("Phone", e.target.value)
+                  }
+                  placeholder={
+                    isEnglish ? "Phone number" : "رقم الهاتف"
+                  }
+                  dir={direction}
+                  style={{ textAlign: alignment }}
                 />
               </label>
 
-              <label>
-                <span className="field-label">تاريخ الانضمام *</span>
+              <label style={{ textAlign: alignment }}>
+                <span className="field-label">
+                  {isEnglish
+                    ? "Joining Date *"
+                    : "تاريخ الانضمام *"}
+                </span>
+
                 <input
                   required
                   type="date"
                   value={values.JoiningDate}
-                  onChange={(e) => set("JoiningDate", e.target.value)}
+                  onChange={(e) =>
+                    set("JoiningDate", e.target.value)
+                  }
+                  dir={direction}
+                  style={{ textAlign: alignment }}
                 />
               </label>
 
               {!member && (
                 <>
-                  <label>
+                  <label style={{ textAlign: alignment }}>
                     <span className="field-label">
-                      قيمة الالتزام لكل فترة *
+                      {isEnglish
+                        ? "Obligation Amount per Period *"
+                        : "قيمة الالتزام لكل فترة *"}
                     </span>
+
                     <input
                       required
                       type="number"
@@ -190,81 +296,143 @@ export default function MemberFormModal({
                       max="10000000000000000"
                       step="0.01"
                       value={values.AmountPerPeriod}
-                      onChange={(e) => set("AmountPerPeriod", e.target.value)}
+                      onChange={(e) =>
+                        set("AmountPerPeriod", e.target.value)
+                      }
                       placeholder="500"
+                      dir="ltr"
+                      style={{ textAlign: alignment }}
                     />
                   </label>
 
-                  <label>
-                    <span className="field-label">دورية الالتزام *</span>
+                  <label style={{ textAlign: alignment }}>
+                    <span className="field-label">
+                      {isEnglish
+                        ? "Obligation Frequency *"
+                        : "دورية الالتزام *"}
+                    </span>
+
                     <select
                       required
                       value={values.Frequency}
                       onChange={(e) =>
-                        set("Frequency", e.target.value as CommitmentFrequency)
+                        set(
+                          "Frequency",
+                          e.target.value as CommitmentFrequency,
+                        )
                       }
+                      dir={direction}
+                      style={{ textAlign: alignment }}
                     >
-                      <option value="MONTHLY">شهري</option>
-                      <option value="QUARTERLY">ربع سنوي</option>
-                      <option value="HALF_YEARLY">نصف سنوي</option>
-                      <option value="YEARLY">سنوي</option>
+                      {frequencies.map((item) => (
+                        <option
+                          key={item.value}
+                          value={item.value}
+                        >
+                          {item.label}
+                        </option>
+                      ))}
                     </select>
                   </label>
 
-                  <label>
-                    <span className="field-label">بداية الالتزام *</span>
+                  <label style={{ textAlign: alignment }}>
+                    <span className="field-label">
+                      {isEnglish
+                        ? "Obligation takes effect from *"
+                        : "بداية الالتزام *"}
+                    </span>
+
                     <input
                       required
                       type="date"
                       value={values.EffectiveFrom}
-                      onChange={(e) => set("EffectiveFrom", e.target.value)}
+                      onChange={(e) =>
+                        set("EffectiveFrom", e.target.value)
+                      }
+                      dir="ltr"
+                      style={{ textAlign: alignment }}
                     />
                   </label>
                 </>
               )}
             </div>
 
-            <label className="member-notes-field">
-              <span className="field-label">ملاحظات</span>
-              <textarea
-                maxLength={500}
-                rows={3}
-                value={values.Notes}
-                onChange={(e) => set("Notes", e.target.value)}
-                placeholder="ملاحظات اختيارية..."
-              />
-            </label>
+            <label
+  className="member-notes-field"
+  style={{ textAlign: alignment }}
+>
+  <span className="field-label">
+    {isEnglish ? "Notes" : "ملاحظات"}
+  </span>
 
+<textarea
+  maxLength={500}
+  rows={3}
+  value={displayedNotes}
+  onChange={(e) => set("Notes", e.target.value)}
+  placeholder={
+    isEnglish
+      ? "Optional notes..."
+      : "ملاحظات اختيارية..."
+  }
+  dir={direction}
+  style={{ textAlign: alignment }}
+/>
+</label>
             {member && (
-              <p style={{ fontSize: 15 }} className="member-form-hint">
-                تعديل بيانات العضو لا يغيّر الالتزام أو سجل الالتزامات.
+              <p
+                style={{
+                  fontSize: 15,
+                  direction,
+                  textAlign: alignment,
+                }}
+                className="member-form-hint"
+              >
+                {isEnglish
+                  ? "Editing member details does not change the obligation or obligation history."
+                  : "تعديل بيانات العضو لا يغيّر الالتزام أو سجل الالتزامات."}
               </p>
             )}
           </div>
 
-          <footer className="modal-footer">
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={onClose}
-              disabled={saving}
-            >
-              إلغاء
-            </button>
+        <footer
+  className="modal-footer"
+  style={{
+    direction,
+    display: "flex",
+    justifyContent: "flex-end",
+    gap: "12px",
+  }}
+>
+  <button
+    type="submit"
+    className="button button-primary"
+    disabled={saving}
+  >
+    <CheckCircle2 size={16} />
 
-            <button
-              type="submit"
-              className="button button-primary"
-              disabled={saving}
-            >
-              <CheckCircle2 size={16} />
-              {saving
-                ? "جارٍ الحفظ..."
-                : member
-                  ? "حفظ التعديلات"
-                  : "إضافة العضو"}
-            </button>
-          </footer>
+    {saving
+      ? isEnglish
+        ? "Saving..."
+        : "جارٍ الحفظ..."
+      : member
+        ? isEnglish
+          ? "Save Changes"
+          : "حفظ التعديلات"
+        : isEnglish
+          ? "Add Member"
+          : "إضافة العضو"}
+  </button>
+
+  <button
+    type="button"
+    className="button button-secondary"
+    onClick={onClose}
+    disabled={saving}
+  >
+    {isEnglish ? "Cancel" : "إلغاء"}
+  </button>
+</footer>
         </form>
       </section>
     </div>

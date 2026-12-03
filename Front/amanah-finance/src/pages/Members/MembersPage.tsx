@@ -10,11 +10,12 @@ import {
 import PageTitle from "../../components/common/PageTitle";
 import type { MemberRecord } from "../../services/api/membersApi";
 
-const money = (value: string | number) =>
-  `${Number(value).toLocaleString("en-US", { maximumFractionDigits: 2 })} ج.م`;
+import { useLanguage } from "../../context/LanguageContext";
+const money = (value: string | number, currencyLabel: string) =>
+  `${Number(value).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${currencyLabel}`;
 
-const date = (value: string) =>
-  new Intl.DateTimeFormat("ar-EG", {
+const date = (value: string, locale: string) =>
+  new Intl.DateTimeFormat(locale, {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -45,6 +46,9 @@ export default function MembersPage({
   onView: (member: MemberRecord) => void;
   onToggleStatus: (member: MemberRecord) => void;
 }) {
+  const { language, t } = useLanguage();
+  const dateLocale = language === "ar" ? "ar-EG" : "en-US";
+  const currencyLabel = t("ج.م");
   return (
     <>
       <PageTitle
@@ -94,13 +98,25 @@ export default function MembersPage({
         </div>
         <div className="panel members-table-panel">
           <div className="table-scroll">
-            <table className="members-table">
+            <table
+              className="members-table"
+              style={{ width: "100%", tableLayout: "fixed" }}
+            >
+              <colgroup>
+                <col style={{ width: "18%" }} />
+                <col style={{ width: "13%" }} />
+                <col style={{ width: "15%" }} />
+                <col style={{ width: "17%" }} />
+                <col style={{ width: "11%" }} />
+                <col style={{ width: "14%" }} />
+                <col style={{ width: "12%" }} />
+              </colgroup>
               <thead>
                 <tr>
                   {/* <th>المعرف</th> */}
                   <th>اسم العضو</th>
                   <th className="members-centered-cell">رقم الهاتف</th>
-                  <th className="members-centered-cell">تاريخ الانضمام</th>
+                  <th className="members-centered-cell">تاريخ بداية الالتزام</th>
                   <th className="members-centered-cell">قيمة الالتزام لكل فترة</th>
                   <th className="members-centered-cell">الحالة</th>
                   <th className="members-centered-cell">ملاحظات</th>
@@ -174,11 +190,11 @@ const isUpcoming = !activeNow && !!upcoming && current === upcoming;
                         </button>
                       </td>
                       <td className="members-centered-cell">{member.Phone || "—"}</td>
-                      <td className="members-centered-cell">{date(member.JoiningDate)}</td>
+                      <td className="members-centered-cell">{current?.EffectiveFrom ? date(current.EffectiveFrom, dateLocale) : "—"}</td>
                       {/* <td className="amount-cell members-centered-cell">
                         {current ? (
                           <>
-                            <strong>{money(current.AmountPerPeriod)}</strong>
+                            <strong>{money(current.AmountPerPeriod, currencyLabel)}</strong>
                             <div className="text-muted">
                               {current.Frequency === "MONTHLY" && "شهري"}
                               {current.Frequency === "QUARTERLY" && "ربع سنوي"}
@@ -194,13 +210,13 @@ const isUpcoming = !activeNow && !!upcoming && current === upcoming;
                       <td className="amount-cell">
   {current ? (
     <>
-      <strong>{money(current.AmountPerPeriod)}</strong>
+      <strong>{money(current.AmountPerPeriod, currencyLabel)}</strong>
       <div className="text-muted">
         {current.Frequency === "MONTHLY" && "شهري"}
         {current.Frequency === "QUARTERLY" && "ربع سنوي"}
         {current.Frequency === "HALF_YEARLY" && "نصف سنوي"}
         {current.Frequency === "YEARLY" && "سنوي"}
-        {/* {isUpcoming && ` • يبدأ ${date(current.EffectiveFrom)}`} */}
+        {/* {isUpcoming && ` • يبدأ ${date(current.EffectiveFrom, dateLocale)}`} */}
       </div>
     </>
   ) : (
@@ -215,7 +231,32 @@ const isUpcoming = !activeNow && !!upcoming && current === upcoming;
                           {member.IsClosed ? "مغلق" : "نشط"}
                         </span>
                       </td>
-                      <td className="members-centered-cell">{member.Notes || "—"}</td>
+                      <td className="members-centered-cell">
+  <span
+    dir={language === "en" ? "ltr" : "rtl"}
+    title={
+      member.Notes === "Fictional demo record. Safe to edit or delete."
+        ? language === "ar"
+          ? "سجل تجريبي افتراضي. يمكن تعديله أو حذفه بأمان."
+          : "Fictional demo record. Safe to edit or delete."
+        : member.Notes || "—"
+    }
+    style={{
+      display: "block",
+      maxWidth: "100%",
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+      whiteSpace: "nowrap",
+      paddingInline: "6px",
+    }}
+  >
+    {member.Notes === "Fictional demo record. Safe to edit or delete."
+      ? language === "ar"
+        ? "سجل تجريبي افتراضي. يمكن تعديله أو حذفه بأمان."
+        : "Fictional demo record. Safe to edit or delete."
+      : member.Notes || "—"}
+  </span>
+</td>
                       <td className="actions-column members-centered-cell">
                         <div className="flex items-center justify-center gap-2">
                           <button
@@ -270,9 +311,13 @@ const isUpcoming = !activeNow && !!upcoming && current === upcoming;
                 تعذر تحميل البيانات. راجع الاتصال بالـ API وحاول مرة أخرى.
               </div>
             )}
-            {!loading && !error && members.length === 0 && (
-              <div className="empty-state">لا توجد نتائج مطابقة للبحث.</div>
-            )}
+           {!loading && !error && members.length === 0 && (
+  <div className="empty-state">
+    {language === "en"
+      ? "No matching search results."
+      : "لا توجد نتائج مطابقة للبحث."}
+  </div>
+)}
           </div>
         </div>
       </section>

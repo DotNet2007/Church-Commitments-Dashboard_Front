@@ -1,6 +1,6 @@
-import { NavLink } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { NavLink, useNavigate } from "react-router-dom";
 import {
-  FileText,
   History,
   LayoutDashboard,
   LogOut,
@@ -15,26 +15,58 @@ import {
   TrendingDown,
   Building2,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import { useLanguage } from "../../context/LanguageContext";
 
 type SidebarProps = {
   mobileNav: boolean;
   onClose: () => void;
 };
 
+function resolveOrganizationLogo(path?: string | null): string | null {
+  if (!path?.trim()) return null;
+
+  const value = path.trim();
+  if (/^https?:\/\//i.test(value)) return value;
+
+  const apiBase = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "");
+  const apiOrigin = apiBase?.replace(/\/api\/?$/i, "") ?? "";
+
+  return value.startsWith("/")
+    ? `${apiOrigin}${value}`
+    : `${apiOrigin}/${value}`;
+}
+
 export default function Sidebar({ mobileNav, onClose }: SidebarProps) {
-  const { logout, user } = useAuth();
+  const { logout, user, organizationLogoVersion, organizationLogoPreview } = useAuth();
+  const { t, language } = useLanguage();
   const navigate = useNavigate();
+  const [logoFailed, setLogoFailed] = useState(false);
+
+  const companyName =
+    user?.organization?.name?.trim() ||
+    user?.organizationName?.trim() ||
+    (user?.isDev ? "إدارة المنصة" : "المؤسسة");
+  const companyCode = user?.organization?.code?.trim();
+  const logoPath =
+    user?.organization?.logo || user?.organizationLogo || null;
+  const resolvedLogoUrl = resolveOrganizationLogo(logoPath);
+  const logoUrl = organizationLogoPreview ?? (resolvedLogoUrl
+    ? `${resolvedLogoUrl}${resolvedLogoUrl.includes("?") ? "&" : "?"}v=${organizationLogoVersion}`
+    : null);
+
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [logoUrl]);
+
   const nav = [
-    { to: "/dashboard", label: "لوحة التحكم", icon: LayoutDashboard },
-    { to: "/members", label: "إدارة الأعضاء", icon: Users },
-    { to: "/payments", label: "المدفوعات", icon: WalletCards },
-    { to: "/accounts", label: "دليل الحسابات", icon: BookOpen },
-    { to: "/revenues", label: "الإيرادات", icon: TrendingUp },
-    { to: "/expenses", label: "المصروفات", icon: TrendingDown },
-    // { to: "/reports", label: "التقارير المالية", icon: FileText },
-    { to: "/add-member", label: "إضافة عضو جديد", icon: UserPlus },
+    { to: "/dashboard", label: t("لوحة التحكم"), icon: LayoutDashboard },
+    { to: "/members", label: t("إدارة الأعضاء"), icon: Users },
+    { to: "/payments", label: t("المدفوعات"), icon: WalletCards },
+    { to: "/accounts", label: t("دليل الحسابات"), icon: BookOpen },
+    { to: "/revenues", label: t("الإيرادات"), icon: TrendingUp },
+    { to: "/expenses", label: t("المصروفات"), icon: TrendingDown },
+    { to: "/add-member", label: t("إضافة عضو جديد"), icon: UserPlus },
   ];
 
   return (
@@ -43,27 +75,38 @@ export default function Sidebar({ mobileNav, onClose }: SidebarProps) {
         <button
           className="mobile-overlay"
           onClick={onClose}
-          aria-label="إغلاق القائمة"
+          aria-label={t("إغلاق القائمة")}
         />
       )}
 
-      <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
+      <aside dir={language === "ar" ? "rtl" : "ltr"} className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
         <div className="brand">
-          <div className="brand-mark">
-            <ShieldCheck size={23} />
-          </div>
+  <div className="brand-mark">
+    {logoUrl && !logoFailed ? (
+      <img
+        key={logoUrl}
+        src={logoUrl}
+        alt={`${t("شعار")} ${companyName}`}
+        onError={() => setLogoFailed(true)}
+      />
+    ) : (
+      <ShieldCheck size={23} />
+    )}
+  </div>
 
-          <div>
-            <strong>أمانة</strong>
-            <span>AMANAH FINANCE</span>
-          </div>
+  <div className="brand-copy">
+    {/* إضافة margin: 0 هنا تلغي المسافة التلقائية للفقرة */}
+    <p style={{ fontWeight: "bold", margin: 0 }}>{companyName}</p>
+    {/* {companyCode && <span>{companyCode}</span>} */}
+  </div>
 
-          <button className="icon-button sidebar-close" onClick={onClose}>
-            <X size={18} />
-          </button>
-        </div>
+  <button className="icon-button sidebar-close" onClick={onClose}>
+    <X size={18} />
+  </button>
+</div>
 
-        <div className="workspace-label">القائمة الرئيسية</div>
+
+        <div className="workspace-label">{t("القائمة الرئيسية")}</div>
 
         <nav className="nav-list">
           {nav.map(({ to, label, icon: Icon }) => (
@@ -93,7 +136,7 @@ export default function Sidebar({ mobileNav, onClose }: SidebarProps) {
                 }
               >
                 <Building2 size={17} />
-                <span>إدارة المؤسسات</span>
+                <span>{t("إدارة المؤسسات")}</span>
               </NavLink>
 
               <NavLink
@@ -104,14 +147,14 @@ export default function Sidebar({ mobileNav, onClose }: SidebarProps) {
                 }
               >
                 <History size={17} />
-                <span>سجل العمليات</span>
+                <span>{t("سجل العمليات")}</span>
               </NavLink>
             </nav>
           </section>
         )}
 
         <div className="sidebar-bottom">
-          <div className="workspace-label tools-label">أدوات النظام</div>
+          <div className="workspace-label tools-label">{t("أدوات النظام")}</div>
 
           <NavLink
             to="/settings"
@@ -119,16 +162,21 @@ export default function Sidebar({ mobileNav, onClose }: SidebarProps) {
             className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
           >
             <Settings size={17} />
-            <span>الإعدادات</span>
+            <span>{t("الإعدادات")}</span>
           </NavLink>
           <button
             className="nav-item logout"
-            onClick={() => { logout(); onClose(); navigate("/login", { replace: true }); }}
+            onClick={() => {
+              logout();
+              onClose();
+              navigate("/login", { replace: true });
+            }}
           >
             <LogOut size={17} />
-            <span>تسجيل الخروج</span>
+            <span>{t("تسجيل الخروج")}</span>
           </button>
-          <div className="sidebar-footer">© 2026 Amanah Finance</div>
+          {/* <div className="sidebar-footer">© 2026 {companyName}</div> */}
+          <div className="sidebar-footer"> DotNet Solutions © 2026</div>
         </div>
       </aside>
     </>

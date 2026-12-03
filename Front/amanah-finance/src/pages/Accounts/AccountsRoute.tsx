@@ -11,7 +11,9 @@ import {
   type AccountRecord,
 } from "../../services/api/accountsApi";
 
+import { useLanguage } from "../../context/LanguageContext";
 export default function AccountsRoute() {
+  const { language } = useLanguage();
   const [accounts, setAccounts] = useState<AccountRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -23,122 +25,181 @@ export default function AccountsRoute() {
   const [viewingAccount, setViewingAccount] = useState<AccountRecord | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const loadAccounts = useCallback(async (showLoader = true) => {
-    if (showLoader) setLoading(true);
-    setError(null);
-    try {
-      setAccounts(await getAccounts(includeInactive));
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "تعذر تحميل دليل الحسابات";
-      setError(message);
-      toast.error(message);
-    } finally {
-      setLoading(false);
-    }
-  }, [includeInactive]);
+ 
+const { t } = useLanguage();
 
-  useEffect(() => {
-    void loadAccounts();
-  }, [loadAccounts]);
+const loadAccounts = useCallback(async (showLoader = true) => {
+  if (showLoader) setLoading(true);
+  setError(null);
 
-  const openAdd = () => {
-    setEditingAccount(null);
-    setFormOpen(true);
-  };
+  try {
+    setAccounts(await getAccounts(includeInactive));
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "تعذر تحميل دليل الحسابات";
 
-  const openEdit = (account: AccountRecord) => {
-    setEditingAccount(account);
-    setFormOpen(true);
-  };
+    setError(message);
+    toast.error(t(message));
+  } finally {
+    setLoading(false);
+  }
+}, [includeInactive, t]);
 
-  const saveAccount = async (values: AccountFormValues) => {
-    setSaving(true);
-    try {
-      if (editingAccount) {
-        const payload = {
-          name: values.name.trim(),
-          isGroup: values.isGroup,
-          ...(values.parentId && Number(values.parentId) !== editingAccount.ParentAccountId
-            ? { parentId: Number(values.parentId) }
-            : {}),
-        };
-        const updated = await updateAccount(editingAccount.Id, payload);
-        setAccounts((current) =>
-          current.map((item) => item.Id === updated.Id ? updated : item),
-        );
-        toast.success("تم تحديث الحساب بنجاح");
-      } else {
-        const created = await createAccount({
-          name: values.name.trim(),
-          parentId: Number(values.parentId),
-          isGroup: values.isGroup,
-        });
-        setAccounts((current) =>
-          [...current, created].sort((a, b) => a.AccountCode.localeCompare(b.AccountCode)),
-        );
-        toast.success("تم إنشاء الحساب بنجاح");
-      }
-      setFormOpen(false);
-      setEditingAccount(null);
-      await loadAccounts(false);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر حفظ الحساب");
-    } finally {
-      setSaving(false);
-    }
-  };
+useEffect(() => {
+  void loadAccounts();
+}, [loadAccounts]);
 
-  const openDetails = async (account: AccountRecord) => {
-    try {
-      setViewingAccount(await getAccount(account.Id));
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر تحميل تفاصيل الحساب");
-    }
-  };
+const openAdd = () => {
+  setEditingAccount(null);
+  setFormOpen(true);
+};
 
-  const handleDeactivate = async (account: AccountRecord) => {
-    const protectedAccount =
-      account.IsSystemAccount ||
-      account.AccountCode === "1001" ||
-      account.AccountCode === "1004";
-    if (protectedAccount) {
-      toast.error("لا يمكن إلغاء تفعيل حساب نظام أو حساب النقدية/البنك الثابت.");
-      return;
-    }
-    if (!window.confirm(`هل أنت متأكد من إلغاء تفعيل الحساب "${account.AccountName}"؟`)) return;
+const openEdit = (account: AccountRecord) => {
+  setEditingAccount(account);
+  setFormOpen(true);
+};
 
-    try {
-      const result = await deactivateAccount(account.Id);
-      if (result.count > 0) {
-        setAccounts((current) =>
-          current.map((item) => item.Id === account.Id ? { ...item, IsActive: false } : item),
-        );
-        toast.success("تم إلغاء تفعيل الحساب. لم يتم حذفه نهائياً.");
-        if (!includeInactive) {
-          setAccounts((current) => current.filter((item) => item.Id !== account.Id));
-        }
-      } else {
-        toast.info("الحساب غير نشط بالفعل.");
-        await loadAccounts(false);
-      }
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر إلغاء تفعيل الحساب");
-    }
-  };
+const saveAccount = async (values: AccountFormValues) => {
+  setSaving(true);
 
-  const handleReactivate = async (account: AccountRecord) => {
-    if (!window.confirm(`هل تريد إعادة تفعيل الحساب "${account.AccountName}"؟`)) return;
-    try {
-      const updated = await updateAccount(account.Id, { isActive: true });
+  try {
+    if (editingAccount) {
+      const payload = {
+        name: values.name.trim(),
+        isGroup: values.isGroup,
+        ...(values.parentId &&
+        Number(values.parentId) !== editingAccount.ParentAccountId
+          ? { parentId: Number(values.parentId) }
+          : {}),
+      };
+
+      const updated = await updateAccount(editingAccount.Id, payload);
+
       setAccounts((current) =>
         current.map((item) => item.Id === updated.Id ? updated : item),
       );
-      toast.success("تمت إعادة تفعيل الحساب بنجاح.");
-      await loadAccounts(false);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر إعادة تفعيل الحساب");
+
+      toast.success(t("تم تحديث الحساب بنجاح"));
+    } else {
+      const created = await createAccount({
+        name: values.name.trim(),
+        parentId: Number(values.parentId),
+        isGroup: values.isGroup,
+      });
+
+      setAccounts((current) =>
+        [...current, created].sort((a, b) =>
+          a.AccountCode.localeCompare(b.AccountCode),
+        ),
+      );
+
+      toast.success(t("تم إنشاء الحساب بنجاح"));
     }
-  };
+
+    setFormOpen(false);
+    setEditingAccount(null);
+
+    await loadAccounts(false);
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "تعذر حفظ الحساب";
+
+    toast.error(t(message));
+  } finally {
+    setSaving(false);
+  }
+};
+
+const openDetails = async (account: AccountRecord) => {
+  try {
+    setViewingAccount(await getAccount(account.Id));
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "تعذر تحميل تفاصيل الحساب";
+
+    toast.error(t(message));
+  }
+};
+
+const handleDeactivate = async (account: AccountRecord) => {
+  const protectedAccount =
+    account.IsSystemAccount ||
+    account.AccountCode === "1001" ||
+    account.AccountCode === "1004";
+
+  if (protectedAccount) {
+    toast.error(
+      t("لا يمكن إلغاء تفعيل حساب نظام أو حساب النقدية/البنك الثابت."),
+    );
+    return;
+  }
+
+  if (
+    !window.confirm(
+      t(`هل أنت متأكد من إلغاء تفعيل الحساب "${account.AccountName}"؟`),
+    )
+  ) return;
+
+  try {
+    const result = await deactivateAccount(account.Id);
+
+    if (result.count > 0) {
+      setAccounts((current) =>
+        current.map((item) =>
+          item.Id === account.Id ? { ...item, IsActive: false } : item,
+        ),
+      );
+
+      toast.success(
+        t("تم إلغاء تفعيل الحساب. لم يتم حذفه نهائياً."),
+      );
+
+      if (!includeInactive) {
+        setAccounts((current) =>
+          current.filter((item) => item.Id !== account.Id),
+        );
+      }
+    } else {
+      toast.info(t("الحساب غير نشط بالفعل."));
+      await loadAccounts(false);
+    }
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "تعذر إلغاء تفعيل الحساب";
+
+    toast.error(t(message));
+  }
+};
+
+const handleReactivate = async (account: AccountRecord) => {
+  if (
+    !window.confirm(
+      t(`هل تريد إعادة تفعيل الحساب "${account.AccountName}"؟`),
+    )
+  ) return;
+
+  try {
+    const updated = await updateAccount(account.Id, {
+      isActive: true,
+    });
+
+    setAccounts((current) =>
+      current.map((item) =>
+        item.Id === updated.Id ? updated : item,
+      ),
+    );
+
+    toast.success(t("تمت إعادة تفعيل الحساب بنجاح."));
+
+    await loadAccounts(false);
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "تعذر إعادة تفعيل الحساب";
+
+    toast.error(t(message));
+  }
+};
+
 
   return (
     <>
@@ -196,8 +257,8 @@ export default function AccountsRoute() {
               <div><span>طبيعة الحساب</span><strong>{viewingAccount.IsGroup ? "مجموعة" : "حساب تفصيلي"}</strong></div>
               <div><span>الحالة</span><strong>{viewingAccount.IsActive ? "نشط" : "غير نشط"}</strong></div>
               <div><span>حساب نظام</span><strong>{viewingAccount.IsSystemAccount ? "نعم" : "لا"}</strong></div>
-              <div><span>تاريخ الإنشاء</span><strong>{new Date(viewingAccount.CreatedAt).toLocaleDateString("ar-EG")}</strong></div>
-              <div><span>آخر تحديث</span><strong>{new Date(viewingAccount.UpdatedAt).toLocaleDateString("ar-EG")}</strong></div>
+              <div><span>تاريخ الإنشاء</span><strong>{new Date(viewingAccount.CreatedAt).toLocaleDateString(language === "ar" ? "ar-EG" : "en-US")}</strong></div>
+              <div><span>آخر تحديث</span><strong>{new Date(viewingAccount.UpdatedAt).toLocaleDateString(language === "ar" ? "ar-EG" : "en-US")}</strong></div>
             </div>
             <div className="account-modal-actions">
               <button className="button button-secondary" type="button" onClick={() => setViewingAccount(null)}>إغلاق</button>

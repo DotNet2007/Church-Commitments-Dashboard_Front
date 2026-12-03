@@ -9,6 +9,7 @@ import {
 } from "recharts";
 
 import type { DashboardChartItem } from "../../interfaces/dashboard-interface";
+import { useLanguage } from "../../context/LanguageContext";
 
 interface DashboardChartProps {
   data: DashboardChartItem[];
@@ -17,6 +18,8 @@ interface DashboardChartProps {
 export default function DashboardChart({
   data,
 }: DashboardChartProps) {
+  const { t } = useLanguage();
+
   return (
     <div className="chart-wrap">
       <ResponsiveContainer width="100%" height="100%">
@@ -40,6 +43,7 @@ export default function DashboardChart({
 
           <XAxis
             dataKey="month"
+            tickFormatter={(value) => t(String(value))}
             axisLine={false}
             tickLine={false}
             tick={{ fill: "#998DA5", fontSize: 11, fontFamily: "Tajawal" }}
@@ -66,7 +70,7 @@ export default function DashboardChart({
           <Area
             type="linear"
             dataKey="due"
-            name="المستحق"
+            name={t("المستحق")}
             stroke="#D6C8E8"
             strokeWidth={2.5}
             fill="url(#dueFill)"
@@ -81,7 +85,7 @@ export default function DashboardChart({
           <Area
             type="linear"
             dataKey="paid"
-            name="المحصل"
+            name={t("المحصل")}
             stroke="#9B82C4"
             strokeWidth={2.5}
             fill="url(#paidFill)"

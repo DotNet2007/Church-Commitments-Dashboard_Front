@@ -7,6 +7,8 @@ export interface AdminOrganization {
   isActive: boolean;
   createdAt: string;
   usersCount?: number;
+  logo?: string | null;
+  logoUrl?: string | null;
 }
 
 export interface AdminUser {
@@ -39,11 +41,20 @@ export const createOrganization = (body: CreateOrganizationRequest) =>
     body: JSON.stringify(body),
   });
 
-export const updateOrganization = (id: number, body: { code?: string; name?: string }) =>
-  apiRequest<AdminOrganization>(`/admin/organizations/${id}`, {
+export const updateOrganization = (
+  id: number,
+  body: { code?: string; name?: string; logo?: File },
+) => {
+  const formData = new FormData();
+  if (body.code !== undefined) formData.append("code", body.code);
+  if (body.name !== undefined) formData.append("name", body.name);
+  if (body.logo) formData.append("logo", body.logo);
+
+  return apiRequest<AdminOrganization>(`/admin/organizations/${id}`, {
     method: "PATCH",
-    body: JSON.stringify(body),
+    body: formData,
   });
+};
 
 export const updateOrganizationStatus = (id: number, isActive: boolean) =>
   apiRequest<AdminOrganization>(`/admin/organizations/${id}/status`, {

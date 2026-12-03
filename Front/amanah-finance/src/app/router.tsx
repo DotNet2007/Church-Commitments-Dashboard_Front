@@ -20,6 +20,7 @@ const RevenuesRoute = lazy(() => import("../pages/Transactions/RevenuesRoute"));
 const AuditLogsPage = lazy(() => import("../pages/AuditLogs/AuditLogsPage"));
 const AddMemberPage = lazy(() => import("../pages/AddMember/AddMemberPage"));
 const AdminModulePage = lazy(() => import("../pages/Admin/AdminModulePage"));
+const SettingsPage = lazy(() => import("../pages/Settings/SettingsPage"));
 function PageLoader() {
   return (
     <div className="flex min-h-[50vh] items-center justify-center">
@@ -170,13 +171,9 @@ export const router = createBrowserRouter([
           {
             path: "settings",
             element: (
-              <section className="page-heading">
-                <div>
-                  <div className="eyebrow">أدوات النظام</div>
-                  <h1>الإعدادات</h1>
-                  <p>إعدادات النظام والحساب.</p>
-                </div>
-              </section>
+              <LazyPage>
+                <SettingsPage />
+              </LazyPage>
             ),
           },
           {

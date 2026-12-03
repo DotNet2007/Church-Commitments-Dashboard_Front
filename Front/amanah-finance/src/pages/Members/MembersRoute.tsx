@@ -11,8 +11,10 @@ import {
   reopenMember,
   type MemberRecord,
 } from "../../services/api/membersApi";
+import { useLanguage } from "../../context/LanguageContext";
 type DashboardContext = {
   openPayment: () => void;
+    language: "ar" | "en";
 };
 const CLOSED_MEMBERS_KEY = "amanah_closed_members";
 
@@ -39,40 +41,49 @@ export default function MembersRoute() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const { openPayment } = useOutletContext<DashboardContext>();
+  const { openPayment, language } =
+    useOutletContext<DashboardContext>();
+
+  const { t } = useLanguage();
+  const isEnglish = language === "en";
+
   const [members, setMembers] = useState<MemberRecord[]>([]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("الكل");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
-  const [editingMember, setEditingMember] = useState<MemberRecord | null>(null);
+  const [editingMember, setEditingMember] =
+    useState<MemberRecord | null>(null);
   const [saving, setSaving] = useState(false);
 
   const loadMembers = useCallback(async (showLoader = true) => {
-    if (showLoader) setLoading(true);
-    setError(null);
-    try {
-      const result = await getMembers();
-      const storedClosedMembers = getStoredClosedMembers();
+  if (showLoader) setLoading(true);
+  setError(null);
 
-      const combinedMembers = [
-        ...result,
-        ...storedClosedMembers.filter(
-          (closedMember) =>
-            !result.some((member) => member.Id === closedMember.Id),
-        ),
-      ];
+  try {
+    const result = await getMembers();
+    const storedClosedMembers = getStoredClosedMembers();
 
-      setMembers(combinedMembers);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "تعذر تحميل الأعضاء";
-      setError(message);
-      toast.error(message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    const combinedMembers = [
+      ...result,
+      ...storedClosedMembers.filter(
+        (closedMember) =>
+          !result.some((member) => member.Id === closedMember.Id),
+      ),
+    ];
+
+    setMembers(combinedMembers);
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error ? err.message : "تعذر تحميل الأعضاء";
+
+    setError(message);
+    toast.error(t(message));
+  } finally {
+    setLoading(false);
+  }
+}, [t]);
 
   useEffect(() => {
     void loadMembers();
@@ -139,7 +150,7 @@ export default function MembersRoute() {
           ),
         );
 
-        toast.success("تم تحديث بيانات العضو بنجاح");
+       toast.success(t("تم تحديث بيانات العضو بنجاح"));
       } else {
         await createMember({
           FullName: values.FullName.trim(),
@@ -151,7 +162,7 @@ export default function MembersRoute() {
           EffectiveFrom: values.EffectiveFrom,
         });
 
-        toast.success("تم إضافة العضو والالتزام الأول بنجاح");
+       toast.success(t("تم إضافة العضو والالتزام الأول بنجاح"));
 
         await loadMembers(false);
       }
@@ -161,8 +172,9 @@ export default function MembersRoute() {
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : "تعذر حفظ بيانات العضو";
-
-      toast.error(message);
+toast.error(
+  t(err instanceof Error ? err.message : "تعذر حفظ بيانات العضو")
+);
     } finally {
       setSaving(false);
     }
@@ -170,11 +182,15 @@ export default function MembersRoute() {
   const toggleMemberStatus = async (member: MemberRecord) => {
     const isClosing = !member.IsClosed;
 
-    const confirmed = window.confirm(
-      isClosing
-        ? `هل أنت متأكد من إغلاق العضو "${member.FullName}"؟`
-        : `هل أنت متأكد من إعادة تفعيل العضو "${member.FullName}"؟`,
-    );
+const confirmed = window.confirm(
+  isEnglish
+    ? isClosing
+      ? `Are you sure you want to close member "${member.FullName}"?`
+      : `Are you sure you want to reactivate member "${member.FullName}"?`
+    : isClosing
+      ? `هل أنت متأكد من إغلاق العضو "${member.FullName}"؟`
+      : `هل أنت متأكد من إعادة تفعيل العضو "${member.FullName}"؟`
+);
 
     if (!confirmed) return;
 
@@ -198,7 +214,7 @@ export default function MembersRoute() {
           current.map((item) => (item.Id === member.Id ? closedMember : item)),
         );
 
-        toast.success("تم إغلاق العضو بنجاح");
+        toast.success(t("تم إغلاق العضو بنجاح"));
       } else {
         await reopenMember(member.Id);
 
@@ -210,13 +226,15 @@ export default function MembersRoute() {
 
         await loadMembers(false);
 
-        toast.success("تم إعادة تفعيل العضو بنجاح");
+        toast.success(t("تم إعادة تفعيل العضو بنجاح"));
       }
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : "تعذر تحديث حالة العضو";
 
-      toast.error(message);
+     toast.error(
+  t(err instanceof Error ? err.message : "تعذر تحديث حالة العضو")
+);
     }
   };
   return (
@@ -235,17 +253,17 @@ export default function MembersRoute() {
         onToggleStatus={toggleMemberStatus}
       />
       {formOpen && (
-        <MemberFormModal
-          member={editingMember}
-          saving={saving}
-          onClose={() => {
-            if (!saving) {
-              setFormOpen(false);
-              setEditingMember(null);
-            }
-          }}
-          onSubmit={saveMember}
-        />
+      <MemberFormModal
+  member={editingMember}
+  saving={saving}
+  onClose={() => {
+    if (!saving) {
+      setFormOpen(false);
+      setEditingMember(null);
+    }
+  }}
+  onSubmit={saveMember}
+/>
       )}
     </>
   );

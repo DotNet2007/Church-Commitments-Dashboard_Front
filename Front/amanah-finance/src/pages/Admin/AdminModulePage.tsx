@@ -3,6 +3,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  type ChangeEvent,
   type FormEvent,
   type ReactNode,
 } from "react";
@@ -15,7 +16,10 @@ import {
   Check,
   CircleAlert,
   Eye,
+  EyeOff,
   KeyRound,
+  ImagePlus,
+  Upload,
   Pencil,
   Plus,
   Power,
@@ -26,7 +30,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { ApiError } from "../../services/api/api";
+import { ApiError, getApiAssetUrl } from "../../services/api/api";
 import {
   createOrganization,
   createOrganizationUser,
@@ -44,27 +48,29 @@ import {
   type CreateOrganizationRequest,
 } from "../../services/api/adminApi";
 import PageTitle from "../../components/common/PageTitle";
+import { useAuth } from "../../context/AuthContext";
 
-const dateText = (value?: string | null) =>
+import { useLanguage } from "../../context/LanguageContext";
+const dateText = (value: string | null | undefined, locale: string) =>
   value
-    ? new Intl.DateTimeFormat("ar-EG", { dateStyle: "medium" }).format(
+    ? new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
         new Date(value),
       )
     : "—";
 
-function errorText(error: unknown) {
+function errorText(error: unknown, isEnglish = false) {
   if (error instanceof ApiError) {
     if (error.status === 403)
-      return "ليس لديك صلاحية الوصول إلى إدارة المؤسسات والمستخدمين.";
+      return isEnglish ? "You are not authorized to access organization and user management." : "ليس لديك صلاحية الوصول إلى إدارة المؤسسات والمستخدمين.";
     if (error.status === 404)
-      return "السجل المطلوب غير موجود. حدّث البيانات وحاول مرة أخرى.";
+      return isEnglish ? "The requested record was not found. Refresh and try again." : "السجل المطلوب غير موجود. حدّث البيانات وحاول مرة أخرى.";
     if (error.status === 409)
       return (
-        error.message || "يوجد تعارض في البيانات أو لا يمكن تنفيذ تغيير الحالة."
+        error.message || (isEnglish ? "A data conflict occurred or the status cannot be changed." : "يوجد تعارض في البيانات أو لا يمكن تنفيذ تغيير الحالة.")
       );
-    if (error.status === 400) return error.message || "راجع البيانات المدخلة.";
+    if (error.status === 400) return error.message || (isEnglish ? "Please check the entered information." : "راجع البيانات المدخلة.");
   }
-  return error instanceof Error ? error.message : "حدث خطأ غير متوقع.";
+  return error instanceof Error ? error.message : (isEnglish ? "An unexpected error occurred." : "حدث خطأ غير متوقع.");
 }
 
 function Modal({
@@ -75,11 +81,13 @@ function Modal({
   wide = false,
 }: {
   title: string;
-  subtitle?: string;
+  subtitle?: ReactNode;
   onClose: () => void;
   children: ReactNode;
   wide?: boolean;
 }) {
+  const { language } = useLanguage();
+  const isEnglish = language === "en";
   return (
     <div
       className="admin-modal-backdrop"
@@ -90,7 +98,7 @@ function Modal({
       <section className={`admin-modal${wide ? " admin-modal-wide" : ""}`} role="dialog" aria-modal="true">
         <header className="admin-modal-head">
           <div>
-            <span className="eyebrow">إدارة المنصة</span>
+            <span className="eyebrow">{isEnglish ? "Platform Management" : "إدارة المنصة"}</span>
             <h2>{title}</h2>
             {subtitle && <p>{subtitle}</p>}
           </div>
@@ -98,7 +106,7 @@ function Modal({
             className="icon-button"
             type="button"
             onClick={onClose}
-            aria-label="إغلاق"
+            aria-label={isEnglish ? "Close" : "إغلاق"}
           >
             <X size={18} />
           </button>
@@ -126,8 +134,10 @@ function Field({
   required?: boolean;
   maxLength?: number;
   minLength?: number;
-  hint?: string;
+  hint?: ReactNode;
 }) {
+  const { language } = useLanguage();
+  const isEnglish = language === "en";
   return (
     <label className="admin-field">
       <span>
@@ -148,6 +158,116 @@ function Field({
   );
 }
 
+const getPasswordRules = (password: string) => ({
+  minLength: password.length >= 8,
+  uppercase: /[A-Z]/.test(password),
+  lowercase: /[a-z]/.test(password),
+  number: /[0-9]/.test(password),
+  special: /[^A-Za-z0-9\s]/.test(password),
+});
+
+function PasswordField({
+  label,
+  value,
+  onChange,
+  showRequirements = true,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  showRequirements?: boolean;
+}) {
+  const { language } = useLanguage();
+  const isEnglish = language === "en";
+  const [visible, setVisible] = useState(false);
+  const rules = getPasswordRules(value);
+  const requirements = [
+    { valid: rules.minLength, en: "8 characters minimum", ar: "8 أحرف على الأقل" },
+    { valid: rules.uppercase, en: "Uppercase letter (A-Z)", ar: "حرف إنجليزي كبير (A-Z)" },
+    { valid: rules.lowercase, en: "Lowercase letter (a-z)", ar: "حرف إنجليزي صغير (a-z)" },
+    { valid: rules.number, en: "One number (0-9)", ar: "رقم واحد على الأقل (0-9)" },
+    { valid: rules.special, en: "Special character (!@#$)", ar: "رمز خاص واحد على الأقل (!@#$)" },
+  ];
+
+  return (
+    <div className="admin-password-field">
+      <label className="admin-field-label">
+        {label}
+        <b>*</b>
+      </label>
+
+      <div className="admin-password-input-wrapper">
+        <input
+          type={visible ? "text" : "password"}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          required
+          minLength={8}
+          maxLength={128}
+          autoComplete="new-password"
+          placeholder={isEnglish ? "Enter your password" : "أدخل كلمة المرور"}
+          dir="ltr"
+style={{ textAlign: "left" }}
+        />
+
+        <button
+          type="button"
+          className="password-toggle"
+          onClick={() => setVisible((prev) => !prev)}
+          aria-label={
+            visible
+              ? isEnglish ? "Hide password" : "إخفاء كلمة المرور"
+              : isEnglish ? "Show password" : "إظهار كلمة المرور"
+          }
+        >
+          {visible ? <EyeOff size={19} /> : <Eye size={19} />}
+        </button>
+      </div>
+
+      {showRequirements && (
+        <div
+          className="password-requirements-compact"
+          aria-label={isEnglish ? "Password requirements" : "شروط كلمة المرور"}
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "6px",
+            marginTop: "9px",
+            padding: "8px",
+            border: "1px solid var(--border, #E8E0F0)",
+            borderRadius: "10px",
+            background: "var(--surface-soft, #FAF8FC)",
+          }}
+        >
+          {requirements.map((rule, index) => (
+            <span
+              key={index}
+              className={rule.valid ? "password-rule-compact valid" : "password-rule-compact"}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "4px",
+                padding: "4px 7px",
+                borderRadius: "6px",
+                border: "1px solid",
+                borderColor: rule.valid ? "#B8DCC8" : "#E8E0F0",
+                background: rule.valid ? "#F0FAF4" : "#FFFFFF",
+                color: rule.valid ? "#267548" : "var(--text-muted, #81788A)",
+                fontSize: "10px",
+                lineHeight: 1.4,
+                whiteSpace: "nowrap",
+              }}
+            >
+              {rule.valid ? <Check size={11} /> : <X size={11} />}
+              <span>{isEnglish ? rule.en : rule.ar}</span>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function OrganizationForm({
   organization,
   onClose,
@@ -156,17 +276,66 @@ function OrganizationForm({
 }: {
   organization?: AdminOrganization | null;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (updated?: AdminOrganization) => void;
   onForbidden?: () => void;
 }) {
+  const { user, updateUser } = useAuth();
+  const { language } = useLanguage();
+  const isEnglish = language === "en";
   const creating = !organization;
   const [code, setCode] = useState(organization?.code ?? "");
   const [name, setName] = useState(organization?.name ?? "");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const currentLogoUrl = getApiAssetUrl(organization?.logoUrl ?? organization?.logo);
+
+  useEffect(() => {
+    if (!logoFile) {
+      setLogoPreview(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(logoFile);
+    setLogoPreview(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [logoFile]);
+
+  const handleLogoChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+     toast.error(
+    isEnglish
+      ? "Please select a valid image file."
+      : "من فضلك اختاري ملف صورة صالح."
+  );
+      event.target.value = "";
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+       toast.error(
+    isEnglish
+      ? "Logo size must not exceed 2 MB."
+      : "حجم الشعار يجب ألا يتجاوز 2 ميجابايت."
+  );
+      event.target.value = "";
+      return;
+    }
+    setLogoFile(file);
+  };
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (creating && !Object.values(getPasswordRules(password)).every(Boolean)) {
+      toast.error(
+        isEnglish
+          ? "Please enter a strong password that meets all requirements."
+          : "يرجى إدخال كلمة مرور قوية تستوفي جميع الشروط.",
+      );
+      return;
+    }
     setSaving(true);
     try {
       if (creating) {
@@ -176,19 +345,46 @@ function OrganizationForm({
           adminUser: { username: username.trim().toLowerCase(), password },
         };
         await createOrganization(body);
-        toast.success("تم إنشاء المؤسسة والحساب الأول بنجاح.");
+        toast.success(isEnglish ?"تم إنشاء المؤسسة والحساب الأول بنجاح." : "Organization and first account created successfully.");
       } else {
-        await updateOrganization(organization.id, {
+        const updatedOrganization = await updateOrganization(organization.id, {
           code: code.trim(),
           name: name.trim(),
+          ...(logoFile ? { logo: logoFile } : {}),
         });
-        toast.success("تم تحديث بيانات المؤسسة.");
+        // Keep the API response in React state immediately; do not wait for a
+        // list refetch (the list endpoint may omit logoUrl).
+        const savedLogoUrl = updatedOrganization.logoUrl ?? updatedOrganization.logo;
+        const savedOrganization: AdminOrganization = {
+          ...organization,
+          ...updatedOrganization,
+          ...(savedLogoUrl ? { logoUrl: savedLogoUrl, logo: savedLogoUrl } : {}),
+        };
+
+        // If this is the organization currently shown in the developer's
+        // sidebar, synchronize the authenticated profile as well.
+        if (savedLogoUrl && user?.organizationId === organization.id) {
+          updateUser({
+            organizationLogo: savedLogoUrl,
+            organization: {
+              id: organization.id,
+              name: savedOrganization.name,
+              code: savedOrganization.code,
+              logo: savedLogoUrl,
+            },
+          });
+        }
+
+        toast.success(isEnglish ? "تم تحديث بيانات المؤسسة." : "Organization details updated.");
+        onSaved(savedOrganization);
+        onClose();
+        return;
       }
       onSaved();
       onClose();
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) onForbidden?.();
-      toast.error(errorText(err));
+      toast.error(errorText(err, isEnglish));
     } finally {
       setSaving(false);
     }
@@ -196,69 +392,108 @@ function OrganizationForm({
   return (
     <Modal
       title={creating ? "إنشاء مؤسسة جديدة" : "تعديل المؤسسة"}
-      subtitle={
-        creating
-          ? "أدخل بيانات المؤسسة وأنشئ أول حساب مستخدم لها."
-          : "يمكن تعديل كود المؤسسة واسمها فقط."
-      }
+subtitle={
+  <span style={{ fontSize: "12px" }}>
+    {creating
+      ? "أدخل بيانات المؤسسة وأنشئ أول حساب مستخدم لها."
+      : "يمكن تعديل كود المؤسسة واسمها وشعارها."}
+  </span>
+}
       onClose={onClose}
     >
       <form className="admin-form" onSubmit={submit}>
         <div className="admin-form-section">
-          <h3>
-            <Building2 size={16} /> بيانات المؤسسة
-          </h3>
+         <h3 style={{ fontSize: '20px' }}>
+  <Building2 size={24} /> 
+  بيانات المؤسسة
+</h3>
+
+        <Field 
+  label={isEnglish ? "Organization Code" : "كود المؤسسة"}
+  value={code}
+  onChange={setCode}
+  required
+  maxLength={20}
+  hint={
+    <span className="text-base" style={{ fontSize: '12px' }}>
+      {isEnglish ? "1 to 20 characters." : "من 1 إلى 20 حرفاً."}
+    </span>
+  }
+/>
+
           <Field
-            label="كود المؤسسة"
-            value={code}
-            onChange={setCode}
-            required
-            maxLength={20}
-            hint="من 1 إلى 20 حرفاً."
-          />
-          <Field
-            label="اسم المؤسسة"
+            label={isEnglish ? "Organization Name" : "اسم المؤسسة"}
             value={name}
             onChange={setName}
             required
             maxLength={150}
           />
+          {!creating && (
+            <div className="admin-organization-logo-field">
+              <span style={{fontSize: 15}} className="admin-organization-logo-label">{isEnglish ? "Organization Logo" : "شعار المؤسسة"}</span>
+              <div className="admin-organization-logo-control">
+                <div className="admin-organization-logo-preview">
+                  {logoPreview || currentLogoUrl ? (
+                    <img src={logoPreview ?? currentLogoUrl} alt={isEnglish ? "Organization Logo" : "شعار المؤسسة"} />
+                  ) : (
+                    <ImagePlus size={25} />
+                  )}
+                </div>
+                <div className="admin-organization-logo-actions">
+                  <strong style={{fontSize: 13}}>{logoFile ? "تم اختيار شعار جديد" : "الشعار الحالي"}</strong>
+                  <small style={{fontSize: 10}}>{logoFile?.name ?? "اختاري صورة PNG أو JPG لتغيير الشعار"}</small>
+                  <label className="admin-organization-logo-upload" htmlFor="admin-organization-logo">
+                    <Upload size={15} />
+                    {logoFile ? "اختيار صورة أخرى" : "تغيير الشعار"}
+                  </label>
+                  {logoFile && (
+                    <button type="button" className="admin-organization-logo-remove" onClick={() => setLogoFile(null)} disabled={saving}>
+                      <X size={13} /> إزالة الاختيار
+                    </button>
+                  )}
+                  <small style={{fontSize: 10}}>{isEnglish ? "Maximum size: 2 MB." : "الحد الأقصى 2 ميجابايت."}</small>
+                </div>
+                <input
+                  id="admin-organization-logo"
+                  type="file"
+                  accept="image/png,image/jpeg,image/jpg,image/webp"
+                  onChange={handleLogoChange}
+                  disabled={saving}
+                  hidden
+                />
+              </div>
+            </div>
+          )}
         </div>
         {creating && (
           <div className="admin-form-section">
-            <h3>
+            <h3 style={{ fontSize: '20px' }}>
               <UserRound size={16} /> الحساب الأول
             </h3>
-            <Field
-              label="اسم المستخدم"
-              value={username}
-              onChange={setUsername}
-              required
-              maxLength={50}
-              hint="سيتم تحويل اسم المستخدم إلى أحرف صغيرة."
-            />
-            <Field
-              label="كلمة المرور"
-              value={password}
-              onChange={setPassword}
-              type="password"
-              required
-              minLength={8}
-              maxLength={128}
-              hint="من 8 إلى 128 حرفاً."
-            />
+          <Field
+  label={isEnglish ? "Username" : "اسم المستخدم"}
+  value={username}
+  onChange={setUsername}
+  required
+  maxLength={50}
+  hint={
+    <span style={{ fontSize: "12px" }}>
+      {isEnglish
+        ? "Username will be converted to lowercase."
+        : "سيتم تحويل اسم المستخدم إلى أحرف صغيرة."}
+    </span>
+  }
+/>
+<PasswordField
+  label={isEnglish ? "Password" : "كلمة المرور"}
+  value={password}
+  onChange={setPassword}
+/>
+
           </div>
         )}
         <div className="admin-modal-actions">
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={onClose}
-            disabled={saving}
-          >
-            إلغاء
-          </button>
-          <button
+              <button
             type="submit"
             className="button button-primary"
             disabled={saving}
@@ -269,6 +504,15 @@ function OrganizationForm({
                 ? "إنشاء المؤسسة"
                 : "حفظ التعديلات"}
           </button>
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={onClose}
+            disabled={saving}
+          >
+            إلغاء
+          </button>
+      
         </div>
       </form>
     </Modal>
@@ -286,50 +530,71 @@ function UserForm({
   onSaved: () => void;
   onForbidden?: () => void;
 }) {
+  const { language } = useLanguage();
+  const isEnglish = language === "en";
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const isStrongPassword = Object.values(getPasswordRules(password)).every(Boolean);
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+
+    if (!isStrongPassword) {
+      toast.error(
+        isEnglish
+          ? "Please enter a strong password that meets all requirements."
+          : "يرجى إدخال كلمة مرور قوية تستوفي جميع الشروط.",
+      );
+      return;
+    }
+
     setSaving(true);
     try {
       await createOrganizationUser(organizationId, {
         username: username.trim().toLowerCase(),
         password,
       });
-      toast.success("تمت إضافة المستخدم.");
+
+      toast.success(
+        isEnglish ? "User added successfully." : "تمت إضافة المستخدم بنجاح.",
+      );
       onSaved();
       onClose();
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) onForbidden?.();
-      toast.error(errorText(err));
+      toast.error(errorText(err, isEnglish));
     } finally {
       setSaving(false);
     }
   };
+
   return (
     <Modal
-      title="إضافة مستخدم"
-      subtitle="سيتم إنشاء المستخدم داخل المؤسسة المحددة."
+      title={isEnglish ? "Add User" : "إضافة مستخدم"}
+      subtitle={
+        isEnglish
+          ? "The user will be created under the selected organization."
+          : "سيتم إنشاء المستخدم داخل المؤسسة المحددة."
+      }
       onClose={onClose}
     >
       <form className="admin-form" onSubmit={submit}>
         <Field
-          label="اسم المستخدم"
+          label={isEnglish ? "Username" : "اسم المستخدم"}
           value={username}
           onChange={setUsername}
           required
           maxLength={50}
         />
-        <Field
-          label="كلمة المرور"
+
+        <PasswordField
+          label={isEnglish ? "Password" : "كلمة المرور"}
           value={password}
           onChange={setPassword}
-          type="password"
-          required
-          minLength={8}
-          maxLength={128}
         />
+
         <div className="admin-modal-actions">
           <button
             type="button"
@@ -337,10 +602,17 @@ function UserForm({
             onClick={onClose}
             disabled={saving}
           >
-            إلغاء
+            {isEnglish ? "Cancel" : "إلغاء"}
           </button>
-          <button className="button button-primary" disabled={saving}>
-            {saving ? "جارٍ الإضافة..." : "إضافة المستخدم"}
+
+          <button
+            type="submit"
+            className="button button-primary"
+            disabled={saving || !isStrongPassword || !username.trim()}
+          >
+            {saving
+              ? isEnglish ? "Adding..." : "جارٍ الإضافة..."
+              : isEnglish ? "Add User" : "إضافة المستخدم"}
           </button>
         </div>
       </form>
@@ -361,14 +633,33 @@ function UserEditModal({
   onSaved: () => void;
   onForbidden?: () => void;
 }) {
+  const { language } = useLanguage();
+  
+  const isEnglish = language === "en";
   const [username, setUsername] = useState(user.username);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [saving, setSaving] = useState(false);
+  const isStrongPassword = Object.values(getPasswordRules(password)).every(Boolean);
+  const passwordsMatch = confirm.length > 0 && password === confirm;
+  const passwordsMismatch = confirm.length > 0 && password !== confirm;
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (mode === "password" && !isStrongPassword) {
+      toast.error(
+        isEnglish
+          ? "Please enter a strong password that meets all requirements."
+          : "يرجى إدخال كلمة مرور قوية تستوفي جميع الشروط.",
+      );
+      return;
+    }
     if (mode === "password" && password !== confirm) {
-      toast.error("كلمتا المرور غير متطابقتين.");
+      toast.error(
+        isEnglish
+          ? "Passwords do not match."
+          : "كلمتا المرور غير متطابقتين.",
+      );
       return;
     }
     setSaving(true);
@@ -378,16 +669,20 @@ function UserEditModal({
           username: username.trim().toLowerCase(),
         });
       else await resetAdminUserPassword(user.id, password);
-      toast.success(
-        mode === "edit"
-          ? "تم تحديث اسم المستخدم."
-          : "تم تغيير كلمة المرور وإبطال الجلسات الحالية.",
-      );
+     toast.success(
+  mode === "edit"
+    ? isEnglish
+      ? "Username updated."
+      : "تم تحديث اسم المستخدم."
+    : isEnglish
+      ? "Password changed and active sessions revoked."
+      : "تم تغيير كلمة المرور وإبطال الجلسات الحالية."
+);
       onSaved();
       onClose();
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) onForbidden?.();
-      toast.error(errorText(err));
+      toast.error(errorText(err, isEnglish));
     } finally {
       setSaving(false);
     }
@@ -405,7 +700,7 @@ function UserEditModal({
       <form className="admin-form" onSubmit={submit}>
         {mode === "edit" ? (
           <Field
-            label="اسم المستخدم"
+            label={isEnglish ? "Username" : "اسم المستخدم"}
             value={username}
             onChange={setUsername}
             required
@@ -413,27 +708,61 @@ function UserEditModal({
           />
         ) : (
           <>
-            <Field
-              label="كلمة المرور الجديدة"
+            <PasswordField
+              label={isEnglish ? "New Password" : "كلمة المرور الجديدة"}
               value={password}
               onChange={setPassword}
-              type="password"
-              required
-              minLength={8}
-              maxLength={128}
             />
-            <Field
-              label="تأكيد كلمة المرور"
-              value={confirm}
-              onChange={setConfirm}
-              type="password"
-              required
-              minLength={8}
-              maxLength={128}
-            />
+            <div className="confirm-password-group">
+              <PasswordField
+                label={isEnglish ? "Confirm Password" : "تأكيد كلمة المرور"}
+                value={confirm}
+                onChange={setConfirm}
+                showRequirements={false}
+              />
+
+              {passwordsMatch && (
+                <div className="password-match-message success" role="status">
+                  <Check size={15} />
+                  <span>
+                    {isEnglish
+                      ? "Passwords match."
+                      : "كلمتا المرور متطابقتان."}
+                  </span>
+                </div>
+              )}
+
+              {passwordsMismatch && (
+                <div className="password-match-message error" role="alert">
+                  <X size={15} />
+                  <span>
+                    {isEnglish
+                      ? "Passwords do not match."
+                      : "كلمتا المرور غير متطابقتين."}
+                  </span>
+                </div>
+              )}
+            </div>
           </>
         )}
         <div className="admin-modal-actions">
+            <button
+            type="submit"
+            className="button button-primary"
+            disabled={
+              saving ||
+              (mode === "password" &&
+                (!isStrongPassword || !confirm || !passwordsMatch))
+            }
+          >
+            {saving
+              ? isEnglish
+                ? "Processing..."
+                : "جارٍ التنفيذ..."
+              : isEnglish
+                ? "Confirm"
+                : "تأكيد"}
+          </button>
           <button
             type="button"
             className="button button-secondary"
@@ -442,9 +771,7 @@ function UserEditModal({
           >
             إلغاء
           </button>
-          <button className="button button-primary" disabled={saving}>
-            {saving ? "جارٍ التنفيذ..." : "تأكيد"}
-          </button>
+      
         </div>
       </form>
     </Modal>
@@ -452,10 +779,12 @@ function UserEditModal({
 }
 
 function StatusPill({ active }: { active: boolean }) {
+  const { language } = useLanguage();
+  const isEnglish = language === "en";
   return (
     <span className={`admin-status ${active ? "is-active" : "is-inactive"}`}>
       <i />
-      {active ? "نشط" : "غير نشط"}
+      {active ? (isEnglish ? "Active" : "نشط") : (isEnglish ? "Inactive" : "غير نشط")}
     </span>
   );
 }
@@ -465,6 +794,9 @@ export default function AdminModulePage({
 }: {
   view: "organizations" | "organization" | "user";
 }) {
+  const { language } = useLanguage();
+  const isEnglish = language === "en";
+  const dateLocale = isEnglish ? "en-US" : "ar-EG";
   const { organizationId, userId } = useParams();
   const navigate = useNavigate();
   const [organizations, setOrganizations] = useState<AdminOrganization[]>([]);
@@ -485,14 +817,22 @@ export default function AdminModulePage({
     setLoading(true);
     setAccessDenied(false);
     try {
-      setOrganizations(await getOrganizations(true));
+      const freshOrganizations = await getOrganizations(true);
+      setOrganizations((current) => freshOrganizations.map((fresh) => {
+        const previous = current.find((item) => item.id === fresh.id);
+        return {
+          ...fresh,
+          logoUrl: fresh.logoUrl ?? previous?.logoUrl,
+          logo: fresh.logo ?? fresh.logoUrl ?? previous?.logo ?? previous?.logoUrl,
+        };
+      }));
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) setAccessDenied(true);
-      toast.error(errorText(err));
+      toast.error(errorText(err, isEnglish));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isEnglish]);
 
   const loadOrganization = useCallback(async () => {
     if (!organizationId) return;
@@ -508,11 +848,11 @@ export default function AdminModulePage({
       setUsers(list);
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) setAccessDenied(true);
-      toast.error(errorText(err));
+      toast.error(errorText(err, isEnglish));
     } finally {
       setLoading(false);
     }
-  }, [organizationId]);
+  }, [organizationId, isEnglish]);
 
   const loadUser = useCallback(async () => {
     if (!userId) return;
@@ -522,11 +862,11 @@ export default function AdminModulePage({
       setSelectedUser(await getAdminUser(Number(userId)));
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) setAccessDenied(true);
-      toast.error(errorText(err));
+      toast.error(errorText(err, isEnglish));
     } finally {
       setLoading(false);
     }
-  }, [userId]);
+  }, [userId, isEnglish]);
 
   useEffect(() => {
     if (view === "organizations") void loadOrganizations();
@@ -569,12 +909,12 @@ export default function AdminModulePage({
       return;
     try {
       await updateOrganizationStatus(org.id, next);
-      toast.success(next ? "تم تفعيل المؤسسة." : "تم تعطيل المؤسسة.");
+      toast.success(next ? (isEnglish ? "Organization activated." : "تم تفعيل المؤسسة.") : (isEnglish ? "Organization deactivated." : "تم تعطيل المؤسسة."));
       if (view === "organizations") await loadOrganizations();
       else await loadOrganization();
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) setAccessDenied(true);
-      toast.error(errorText(err));
+      toast.error(errorText(err, isEnglish));
     }
   };
   const toggleUser = async (u: AdminUser) => {
@@ -589,11 +929,11 @@ export default function AdminModulePage({
       return;
     try {
       await updateAdminUserStatus(u.id, next);
-      toast.success(next ? "تم تفعيل المستخدم." : "تم تعطيل المستخدم.");
+      toast.success(next ? (isEnglish ? "User activated." : "تم تفعيل المستخدم.") : (isEnglish ? "User deactivated." : "تم تعطيل المستخدم."));
       await loadOrganization();
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) setAccessDenied(true);
-      toast.error(errorText(err));
+      toast.error(errorText(err, isEnglish));
     }
   };
 
@@ -601,8 +941,8 @@ export default function AdminModulePage({
     return (
       <section className="admin-empty-error">
         <ShieldCheck size={28} />
-        <h2>غير مصرح بالوصول</h2>
-        <p>هذا القسم متاح لحسابات المطورين النشطة فقط.</p>
+        <h2>{isEnglish ? "Access Denied" : "غير مصرح بالوصول"}</h2>
+        <p>{isEnglish ? "This section is available to active developer accounts only." : "هذا القسم متاح لحسابات المطورين النشطة فقط."}</p>
         <button
           className="button button-secondary"
           onClick={() => navigate("/dashboard")}
@@ -624,7 +964,7 @@ export default function AdminModulePage({
     return (
       <>
         <PageTitle
-          eyebrow="إدارة المنصة"
+          eyebrow={isEnglish ? "Platform Management" : "إدارة المنصة"}
           title="إدارة المؤسسات"
           description="إنشاء المؤسسات وإدارة حساباتها وحالة الوصول."
           action={
@@ -642,7 +982,7 @@ export default function AdminModulePage({
               <Building2 size={18} />
             </span>
             <div>
-              <p style={{ fontWeight: 'bold' }}>إجمالي المؤسسات</p>
+              <p style={{ fontWeight: 'bold' }}>{isEnglish ? "Total Organizations" : "إجمالي المؤسسات"}</p>
               <strong>{organizations.length}</strong>
             </div>
           </article>
@@ -651,7 +991,7 @@ export default function AdminModulePage({
               <Check size={18} />
             </span>
             <div>
-              <p style={{ fontWeight: 'bold' }}>المؤسسات النشطة</p>
+              <p style={{ fontWeight: 'bold' }}>{isEnglish ? "Active Organizations" : "المؤسسات النشطة"}</p>
               <strong>{active}</strong>
             </div>
           </article>
@@ -660,7 +1000,7 @@ export default function AdminModulePage({
               <Users size={18} />
             </span>
             <div>
-              <p  style={{ fontWeight: 'bold' }}>المؤسسات غير النشطة</p>
+              <p  style={{ fontWeight: 'bold' }}>{isEnglish ? "Inactive Organizations" : "المؤسسات غير النشطة"}</p>
               <strong>{organizations.length - active}</strong>
             </div>
           </article>
@@ -669,7 +1009,7 @@ export default function AdminModulePage({
           <div className="search-field">
             <Search size={15} />
             <input
-              placeholder="ابحث باسم المؤسسة أو الكود..."
+              placeholder={isEnglish ? "Search by organization name or code..." : "ابحث باسم المؤسسة أو الكود..."}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -692,21 +1032,60 @@ export default function AdminModulePage({
         <section className="panel admin-table-panel">
           <div className="list-heading">
             <div>
-              <h2>المؤسسات</h2>
-              <p>{visibleOrganizations.length} مؤسسة</p>
+              <h2>{isEnglish ? "Organizations" : "المؤسسات"}</h2>
+             <p style={{ fontWeight: "bold", fontSize: 13 }}>
+  {visibleOrganizations.length}{' '}مؤسسة
+</p>
+
             </div>
           </div>
           {visibleOrganizations.length ? (
-            <div className="admin-table-scroll">
-              <table className="admin-table">
+            <div
+              className="admin-table-scroll"
+              style={{
+                width: "100%",
+                overflowX: "auto",
+                WebkitOverflowScrolling: "touch",
+              }}
+            >
+              <table
+                className="admin-table"
+                dir={isEnglish ? "ltr" : "rtl"}
+                style={{
+                  width: "100%",
+                  minWidth: 900,
+                  tableLayout: "fixed",
+                  borderCollapse: "collapse",
+                }}
+              >
+                <colgroup>
+                  <col style={{ width: "25%" }} />
+                  <col style={{ width: "17%" }} />
+                  <col style={{ width: "12%" }} />
+                  <col style={{ width: "19%" }} />
+                  <col style={{ width: "13%" }} />
+                  <col style={{ width: "14%" }} />
+                </colgroup>
                 <thead>
                   <tr>
-                    <th>المؤسسة</th>
-                    <th>الكود</th>
-                    <th>عدد المستخدمين</th>
-                    <th>تاريخ الإنشاء</th>
-                    <th>الحالة</th>
-                    <th>الإجراءات</th>
+                    <th style={{ textAlign: "start", padding: "18px 20px" }}>
+                      {isEnglish ? "Organization" : "المؤسسة"}
+                    </th>
+                    <th style={{ textAlign: "center", padding: "18px 12px" }}>
+                      {isEnglish ? "Code" : "الكود"}
+                    </th>
+                    <th style={{ textAlign: "center", padding: "18px 12px" }}>
+                      {isEnglish ? "Users" : "عدد المستخدمين"}
+                    </th>
+                    <th style={{ textAlign: "center", padding: "18px 12px" }}>
+                      {isEnglish ? "Created At" : "تاريخ الإنشاء"}
+                    </th>
+                    <th style={{ textAlign: "center", padding: "18px 12px" }}>
+                      {isEnglish ? "Status" : "الحالة"}
+                    </th>
+                    <th style={{ textAlign: "center", padding: "18px 12px" }}>
+                      {isEnglish ? "Actions" : "الإجراءات"}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -723,25 +1102,88 @@ export default function AdminModulePage({
                       }}
                       tabIndex={0}
                       role="link"
-                      aria-label={`عرض تفاصيل المؤسسة ${o.name}`}
+                      aria-label={`${isEnglish ? "View organization" : "عرض تفاصيل المؤسسة"} ${o.name}`}
                     >
-                      <td>
-                        <strong>{o.name}</strong>
-                        <small className="admin-subline">
-                          رقم المؤسسة: {o.id}
-                        </small>
+                      <td
+                        style={{
+                          textAlign: "start",
+                          verticalAlign: "middle",
+                          padding: "20px",
+                          whiteSpace: "normal",
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            alignItems: "flex-start",
+                            gap: 7,
+                            minWidth: 0,
+                          }}
+                        >
+                          <strong style={{ display: "block", lineHeight: 1.4 }}>
+                            {o.name}
+                          </strong>
+                          <small
+                            className="admin-subline"
+                            style={{ display: "block", lineHeight: 1.4 }}
+                          >
+                            {isEnglish ? `Organization ID: ${o.id}` : `رقم المؤسسة: ${o.id}`}
+                          </small>
+                        </div>
                       </td>
-                      <td dir="ltr">{o.code}</td>
-                      <td>{o.usersCount ?? 0}</td>
-                      <td>{dateText(o.createdAt)}</td>
-                      <td>
-                        <StatusPill active={o.isActive} />
+                      <td
+                        dir="ltr"
+                        style={{
+                          textAlign: "center",
+                          verticalAlign: "middle",
+                          padding: "20px 12px",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {o.code}
                       </td>
-                      <td>
-                        <div className="admin-row-actions">
+                      <td
+                        style={{
+                          textAlign: "center",
+                          verticalAlign: "middle",
+                          padding: "20px 12px",
+                          fontVariantNumeric: "tabular-nums",
+                        }}
+                      >
+                        {o.usersCount ?? 0}
+                      </td>
+                      <td
+                        style={{
+                          textAlign: "center",
+                          verticalAlign: "middle",
+                          padding: "20px 12px",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {dateText(o.createdAt, dateLocale)}
+                      </td>
+                      <td style={{ textAlign: "center", verticalAlign: "middle", padding: "20px 12px" }}>
+                        <div style={{ display: "flex", justifyContent: "center" }}>
+                          <StatusPill active={o.isActive} />
+                        </div>
+                      </td>
+                      <td style={{ textAlign: "center", verticalAlign: "middle", padding: "20px 12px" }}>
+                        <div
+                          className="admin-row-actions"
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 12,
+                            whiteSpace: "nowrap",
+                          }}
+                        >
                           <button
                             className="icon-button"
-                            title="عرض التفاصيل"
+                            type="button"
+                            title={isEnglish ? "View Details" : "عرض التفاصيل"}
+                            aria-label={isEnglish ? "View Details" : "عرض التفاصيل"}
                             onClick={(e) => {
                               e.stopPropagation();
                               navigate(`/admin/organizations/${o.id}`);
@@ -751,7 +1193,9 @@ export default function AdminModulePage({
                           </button>
                           <button
                             className="icon-button"
-                            title="تعديل"
+                            type="button"
+                            title={isEnglish ? "Edit" : "تعديل"}
+                            aria-label={isEnglish ? "Edit" : "تعديل"}
                             onClick={(e) => {
                               e.stopPropagation();
                               setOrganization(o);
@@ -762,7 +1206,9 @@ export default function AdminModulePage({
                           </button>
                           <button
                             className="icon-button"
-                            title={o.isActive ? "تعطيل" : "تفعيل"}
+                            type="button"
+                            title={o.isActive ? (isEnglish ? "Deactivate" : "تعطيل") : (isEnglish ? "Activate" : "تفعيل")}
+                            aria-label={o.isActive ? (isEnglish ? "Deactivate" : "تعطيل") : (isEnglish ? "Activate" : "تفعيل")}
                             onClick={(e) => {
                               e.stopPropagation();
                               void toggleOrganization(o);
@@ -799,7 +1245,14 @@ export default function AdminModulePage({
               setModal(null);
               setOrganization(null);
             }}
-            onSaved={() => void loadOrganizations()}
+            onSaved={(updated) => {
+              if (updated) {
+                setOrganizations((current) => current.map((item) =>
+                  item.id === updated.id ? { ...item, ...updated } : item,
+                ));
+              }
+              void loadOrganizations();
+            }}
             onForbidden={() => setAccessDenied(true)}
           />
         )}
@@ -814,7 +1267,7 @@ if (view === "organization") {
       <div className="admin-empty-error">
         <CircleAlert />
         تعذر العثور على المؤسسة.
-        <Link to="/admin/organizations">العودة للمؤسسات</Link>
+        <Link to="/admin/organizations">{isEnglish ? "Back to Organizations" : "العودة للمؤسسات"}</Link>
       </div>
     );
 
@@ -822,7 +1275,7 @@ if (view === "organization") {
   const inactiveUsers = users.length - activeUsers;
 
   return (
-    <div className="organization-details-page" dir="rtl">
+    <div className="organization-details-page" dir={language === "en" ? "ltr" : "rtl"}>
       {/* Breadcrumb */}
       <div className="organization-breadcrumb">
         <button
@@ -832,7 +1285,7 @@ if (view === "organization") {
           المؤسسات
         </button>
         <ArrowRight size={14} />
-        <span>تفاصيل المؤسسة</span>
+        {/* <span>{isEnglish ? "Organization Details" : "تفاصيل المؤسسة"}</span> */}
       </div>
 
       {/* Organization Hero */}
@@ -849,11 +1302,15 @@ if (view === "organization") {
 
             <h1>{organization.name}</h1>
 
-            <div className="organization-meta">
-              <span dir="ltr">{organization.code}</span>
-              <span className="organization-meta-dot" />
-              <span>رقم المؤسسة: {organization.id}</span>
-            </div>
+           <div className="organization-meta">
+  <span dir="ltr">{organization.code}</span>
+  <span className="organization-meta-dot" />
+  <span>
+    {isEnglish
+      ? `Organization ID: ${organization.id}`
+      : `رقم المؤسسة: ${organization.id}`}
+  </span>
+</div>
 
             <StatusPill active={organization.isActive} />
           </div>
@@ -891,7 +1348,7 @@ if (view === "organization") {
             <strong>
               {organization.usersCount ?? users.length}
             </strong>
-            <small>جميع الحسابات</small>
+            <small>{isEnglish ? "All accounts" : "جميع الحسابات"}</small>
           </div>
         </article>
 
@@ -900,9 +1357,9 @@ if (view === "organization") {
             <Check size={21} />
           </div>
           <div>
-            <span>المستخدمون النشطون</span>
+            <span>{isEnglish ? "Active Users" : "المستخدمون النشطون"}</span>
             <strong>{activeUsers}</strong>
-            <small>حسابات فعالة</small>
+            <small>{isEnglish ? "Active accounts" : "حسابات فعالة"}</small>
           </div>
         </article>
 
@@ -911,9 +1368,9 @@ if (view === "organization") {
             <UserRound size={21} />
           </div>
           <div>
-            <span>غير النشطين</span>
+            <span>{isEnglish ? "Inactive" : "غير النشطين"}</span>
             <strong>{inactiveUsers}</strong>
-            <small>حسابات معطلة</small>
+            <small>{isEnglish ? "Disabled accounts" : "حسابات معطلة"}</small>
           </div>
         </article>
 
@@ -922,11 +1379,11 @@ if (view === "organization") {
             <Building2 size={21} />
           </div>
           <div>
-            <span>تاريخ الإنشاء</span>
+            <span>{isEnglish ? "Created At" : "تاريخ الإنشاء"}</span>
             <strong className="organization-date">
-              {dateText(organization.createdAt)}
+              {dateText(organization.createdAt, dateLocale)}
             </strong>
-            <small>تاريخ تسجيل المؤسسة</small>
+            <small>{isEnglish ? "Organization registration date" : "تاريخ تسجيل المؤسسة"}</small>
           </div>
         </article>
 
@@ -940,11 +1397,11 @@ if (view === "organization") {
           </div>
 
           <div>
-            <strong style={{ fontSize: 20 , fontWeight: 'bold' }}>حالة المؤسسة</strong>
+            <strong style={{ fontSize: 20 , fontWeight: 'bold' }}>{isEnglish ? "Organization Status" : "حالة المؤسسة"}</strong>
             <p style={{ fontSize: 15}}>
               {organization.isActive
-                ? "المؤسسة نشطة ويمكن لمستخدميها تسجيل الدخول."
-                : "المؤسسة غير نشطة ولا يمكن لمستخدميها استخدامها."}
+                ? (isEnglish ? "The organization is active and its users can sign in." : "المؤسسة نشطة ويمكن لمستخدميها تسجيل الدخول.")
+                : (isEnglish ? "The organization is inactive and its users cannot use it." : "المؤسسة غير نشطة ولا يمكن لمستخدميها استخدامها.")}
             </p>
           </div>
         </div>
@@ -959,8 +1416,8 @@ if (view === "organization") {
         >
           <Power size={15} />
           {organization.isActive
-            ? "تعطيل المؤسسة"
-            : "إعادة تفعيل المؤسسة"}
+            ? (isEnglish ? "Deactivate Organization" : "تعطيل المؤسسة")
+            : (isEnglish ? "Reactivate Organization" : "إعادة تفعيل المؤسسة")}
         </button>
       </section>
 
@@ -969,12 +1426,12 @@ if (view === "organization") {
 
         <div className="organization-users-heading">
           <div>
-            <h2>مستخدمو المؤسسة</h2>
-            <p>إدارة الحسابات والصلاحيات المتاحة للمستخدمين</p>
+            <h2>{isEnglish ? "Organization Users" : "مستخدمو المؤسسة"}</h2>
+            <p style={{fontSize: 13}}>{isEnglish ? "Manage user accounts and available permissions" : "إدارة الحسابات والصلاحيات المتاحة للمستخدمين"}</p>
           </div>
 
-          <span className="organization-users-count">
-            {visibleUsers.length} مستخدم
+          <span style={{fontSize: 15}} className="organization-users-count">
+            {visibleUsers.length} {isEnglish ? "users" : "مستخدم"}
           </span>
         </div>
 
@@ -984,22 +1441,22 @@ if (view === "organization") {
           <div className="organization-search">
             <Search size={17} />
             <input
-              placeholder="ابحث باسم المستخدم أو رقمه..."
+              placeholder={isEnglish ? "Search by username or user ID..." : "ابحث باسم المستخدم أو رقمه..."}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
 
-          <label className="organization-inactive-filter">
-            <input
-              type="checkbox"
-              checked={includeInactive}
-              onChange={(e) =>
-                setIncludeInactive(e.target.checked)
-              }
-            />
-            عرض المستخدمين غير النشطين
-          </label>
+         <label className="organization-inactive-filter">
+  <input
+    type="checkbox"
+    checked={includeInactive}
+    onChange={(e) => setIncludeInactive(e.target.checked)}
+  />
+  {isEnglish
+    ? "Show inactive users"
+    : "عرض المستخدمين غير النشطين"}
+</label>
 
           <button
             className="button button-secondary organization-refresh"
@@ -1011,16 +1468,16 @@ if (view === "organization") {
         </div>
 
         {/* Users Table */}
-        <div className="organization-table-wrapper">
+        <div className="organization-table-wrapper" style={{ width: "100%", overflowX: "auto" }}>
           {visibleUsers.length ? (
-            <table className="organization-users-table">
+            <table className="organization-users-table" dir={language === "en" ? "ltr" : "rtl"} style={{ width: "100%", minWidth: 720, tableLayout: "auto", textAlign: language === "en" ? "left" : "right" }}>
               <thead>
                 <tr>
-                  <th>المستخدم</th>
-                  <th>تاريخ الإنشاء</th>
-                  <th>آخر تسجيل دخول</th>
-                  <th>الحالة</th>
-                  <th>الإجراءات</th>
+                  <th>{isEnglish ? "User" : "المستخدم"}</th>
+                  <th>{isEnglish ? "Created At" : "تاريخ الإنشاء"}</th>
+                  <th>{isEnglish ? "Last Login" : "آخر تسجيل دخول"}</th>
+                  <th>{isEnglish ? "Status" : "الحالة"}</th>
+                  <th>{isEnglish ? "Actions" : "الإجراءات"}</th>
                 </tr>
               </thead>
 
@@ -1035,14 +1492,18 @@ if (view === "organization") {
 
                         <div>
                           <strong>{u.username}</strong>
-                          <small>رقم المستخدم: {u.id}</small>
+                         <small>
+  {isEnglish
+    ? `User ID: ${u.id}`
+    : `رقم المستخدم: ${u.id}`}
+</small>
                         </div>
                       </div>
                     </td>
 
-                    <td>{dateText(u.createdAt)}</td>
+                    <td>{dateText(u.createdAt, dateLocale)}</td>
 
-                    <td>{dateText(u.lastLoginAt)}</td>
+                    <td>{dateText(u.lastLoginAt, dateLocale)}</td>
 
                     <td>
                       <StatusPill active={u.isActive} />
@@ -1053,7 +1514,7 @@ if (view === "organization") {
 
                         <button
                           className="organization-action"
-                          title="عرض التفاصيل"
+                          title={isEnglish ? "View Details" : "عرض التفاصيل"}
                           onClick={() => {
                             setSelectedUser(u);
                             setModal("viewUser");
@@ -1064,7 +1525,7 @@ if (view === "organization") {
 
                         <button
                           className="organization-action"
-                          title="تعديل اسم المستخدم"
+                          title={isEnglish ? "Edit Username" : "تعديل اسم المستخدم"}
                           onClick={() => {
                             setSelectedUser(u);
                             setModal("editUser");
@@ -1075,7 +1536,7 @@ if (view === "organization") {
 
                         <button
                           className="organization-action"
-                          title="إعادة تعيين كلمة المرور"
+                          title={isEnglish ? "Reset Password" : "إعادة تعيين كلمة المرور"}
                           onClick={() => {
                             setSelectedUser(u);
                             setModal("password");
@@ -1088,7 +1549,7 @@ if (view === "organization") {
                           className={`organization-action ${
                             u.isActive ? "danger" : "success"
                           }`}
-                          title={u.isActive ? "تعطيل" : "تفعيل"}
+                          title={u.isActive ? (isEnglish ? "Deactivate" : "تعطيل") : (isEnglish ? "Activate" : "تفعيل")}
                           onClick={() => void toggleUser(u)}
                         >
                           <Power size={17} />
@@ -1103,7 +1564,7 @@ if (view === "organization") {
           ) : (
             <div className="organization-empty">
               <Users size={34} />
-              <strong>لا يوجد مستخدمون</strong>
+              <strong>{isEnglish ? "No Users" : "لا يوجد مستخدمون"}</strong>
               <p>
                 لا توجد حسابات مطابقة لعملية البحث الحالية.
               </p>
@@ -1117,7 +1578,10 @@ if (view === "organization") {
         <OrganizationForm
           organization={organization}
           onClose={() => setModal(null)}
-          onSaved={() => void loadOrganization()}
+          onSaved={(updated) => {
+            if (updated) setOrganization((current) => current ? { ...current, ...updated } : updated);
+            void loadOrganization();
+          }}
           onForbidden={() => setAccessDenied(true)}
         />
       )}
@@ -1133,8 +1597,8 @@ if (view === "organization") {
 
       {modal === "viewUser" && selectedUser && (
         <Modal
-          title="تفاصيل المستخدم"
-          subtitle={`رقم المستخدم: ${selectedUser.id}`}
+          title={isEnglish ? "User Details" : "تفاصيل المستخدم"}
+          subtitle={`${isEnglish ? "User ID" : "رقم المستخدم"}: ${selectedUser.id}`}
           onClose={() => setModal(null)}
           wide
         >
@@ -1147,15 +1611,30 @@ if (view === "organization") {
             </div>
           </div>
           <div className="admin-detail-grid admin-user-metadata">
-            <article><small>المؤسسة</small><strong>{selectedUser.organization?.name ?? organization.name}</strong></article>
-            <article><small>تاريخ الإنشاء</small><strong>{dateText(selectedUser.createdAt)}</strong></article>
-            <article><small>آخر تحديث</small><strong>{dateText(selectedUser.updatedAt)}</strong></article>
-            <article><small>آخر تسجيل دخول</small><strong>{dateText(selectedUser.lastLoginAt)}</strong></article>
-          </div>
+  <article>
+    <small>{isEnglish ? "Organization" : "المؤسسة"}</small>
+    <strong>{selectedUser.organization?.name ?? organization.name}</strong>
+  </article>
+
+  <article>
+    <small>{isEnglish ? "Created At" : "تاريخ الإنشاء"}</small>
+    <strong>{dateText(selectedUser.createdAt, dateLocale)}</strong>
+  </article>
+
+  <article>
+    <small>{isEnglish ? "Last Updated" : "آخر تحديث"}</small>
+    <strong>{dateText(selectedUser.updatedAt, dateLocale)}</strong>
+  </article>
+
+  <article>
+    <small>{isEnglish ? "Last Login" : "آخر تسجيل دخول"}</small>
+    <strong>{dateText(selectedUser.lastLoginAt, dateLocale)}</strong>
+  </article>
+</div>
           <div className="admin-modal-actions admin-user-view-actions">
             <div className="admin-user-view-primary-actions">
-              <button className="button button-secondary" onClick={() => setModal("editUser")}><Pencil size={16} /> تعديل الاسم</button>
-              <button className="button button-secondary" onClick={() => setModal("password")}><KeyRound size={16} /> إعادة تعيين كلمة المرور</button>
+              <button className="button button-secondary" onClick={() => setModal("editUser")}><Pencil size={16} /> {isEnglish ? "Edit Name" : "تعديل الاسم"}</button>
+              <button className="button button-secondary" onClick={() => setModal("password")}><KeyRound size={16} /> {isEnglish ? "Reset Password" : "إعادة تعيين كلمة المرور"}</button>
             </div>
             <button
               className={`button admin-user-danger-action${selectedUser.isActive ? "" : " admin-user-reactivate-action"}`}
@@ -1166,13 +1645,13 @@ if (view === "organization") {
                   const updated = await updateAdminUserStatus(selectedUser.id, next);
                   setSelectedUser(updated);
                   await loadOrganization();
-                  toast.success(next ? "تم تفعيل المستخدم." : "تم تعطيل المستخدم.");
+                  toast.success(next ? (isEnglish ? "User activated." : "تم تفعيل المستخدم.") : (isEnglish ? "User deactivated." : "تم تعطيل المستخدم."));
                 } catch (err) {
                   if (err instanceof ApiError && err.status === 403) setAccessDenied(true);
-                  toast.error(errorText(err));
+                  toast.error(errorText(err, isEnglish));
                 }
               }}
-            ><Power size={16} /> {selectedUser.isActive ? "تعطيل المستخدم" : "إعادة التفعيل"}</button>
+            ><Power size={16} /> {selectedUser.isActive ? (isEnglish ? "Deactivate User" : "تعطيل المستخدم") : (isEnglish ? "Reactivate User" : "إعادة التفعيل")}</button>
           </div>
         </Modal>
       )}
@@ -1195,7 +1674,7 @@ if (view === "organization") {
     return (
       <div className="admin-empty-error">
         تعذر العثور على المستخدم.{" "}
-        <Link to="/admin/organizations">العودة للمؤسسات</Link>
+        <Link to="/admin/organizations">{isEnglish ? "Back to Organizations" : "العودة للمؤسسات"}</Link>
       </div>
     );
   return (
@@ -1211,7 +1690,7 @@ if (view === "organization") {
         </button>
       </div>
       <PageTitle
-        eyebrow="تفاصيل المستخدم"
+        eyebrow={isEnglish ? "User Details" : "تفاصيل المستخدم"}
         title={selectedUser.username}
         description={`رقم المستخدم: ${selectedUser.id}`}
         action={
@@ -1255,43 +1734,50 @@ if (view === "organization") {
               )
             )
               return;
-            try {
-              const updated = await updateAdminUserStatus(
-                selectedUser.id,
-                next,
-              );
-              setSelectedUser(updated);
-              toast.success("تم تحديث حالة المستخدم.");
-            } catch (err) {
-              if (err instanceof ApiError && err.status === 403)
-                setAccessDenied(true);
-              toast.error(errorText(err));
-            }
+          try {
+  const updated = await updateAdminUserStatus(
+    selectedUser.id,
+    next,
+  );
+
+  setSelectedUser(updated);
+  toast.success(
+    isEnglish
+      ? "User status updated successfully."
+      : "تم تحديث حالة المستخدم."
+  );
+} catch (err) {
+  if (err instanceof ApiError && err.status === 403) {
+    setAccessDenied(true);
+  }
+
+  toast.error(errorText(err, isEnglish));
+}
           }}
         >
           <Power size={14} />
-          {selectedUser.isActive ? "تعطيل المستخدم" : "إعادة التفعيل"}
+          {selectedUser.isActive ? (isEnglish ? "Deactivate User" : "تعطيل المستخدم") : (isEnglish ? "Reactivate User" : "إعادة التفعيل")}
         </button>
       </section>
       <section className="admin-detail-grid admin-user-metadata">
         <article>
-          <small>المؤسسة</small>
+          <small>{isEnglish ? "Organization" : "المؤسسة"}</small>
           <strong>
             {selectedUser.organization?.name ??
               `#${selectedUser.organizationId}`}
           </strong>
         </article>
         <article>
-          <small>تاريخ الإنشاء</small>
-          <strong>{dateText(selectedUser.createdAt)}</strong>
+          <small>{isEnglish ? "Created At" : "تاريخ الإنشاء"}</small>
+          <strong>{dateText(selectedUser.createdAt, dateLocale)}</strong>
         </article>
         <article>
-          <small>آخر تحديث</small>
-          <strong>{dateText(selectedUser.updatedAt)}</strong>
+          <small>{isEnglish ? "Last Updated" : "آخر تحديث"}</small>
+          <strong>{dateText(selectedUser.updatedAt, dateLocale)}</strong>
         </article>
         <article>
-          <small>آخر تسجيل دخول</small>
-          <strong>{dateText(selectedUser.lastLoginAt)}</strong>
+          <small>{isEnglish ? "Last Login" : "آخر تسجيل دخول"}</small>
+          <strong>{dateText(selectedUser.lastLoginAt, dateLocale)}</strong>
         </article>
       </section>
       {modal === "editUser" && (
