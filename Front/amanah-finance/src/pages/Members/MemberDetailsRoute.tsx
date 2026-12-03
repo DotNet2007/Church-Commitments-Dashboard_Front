@@ -338,10 +338,16 @@ export default function MemberDetailsRoute() {
     setSavingCommitment(true);
 
     try {
-      await confirmCommitmentChange(currentCommitment.Id, {
+      const result = await confirmCommitmentChange(currentCommitment.Id, {
         ...pendingCommitmentChange,
         previewToken: commitmentPreview.previewToken,
       });
+
+      // UPDATE returns updatedCommitment; CHANGE returns newCommitment.
+      const commitment = result.updatedCommitment ?? result.newCommitment;
+      if (!commitment) {
+        throw new Error("لم يتم إرجاع الالتزام بعد التأكيد");
+      }
 
       const [
         updatedHistory,

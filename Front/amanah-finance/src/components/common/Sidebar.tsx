@@ -38,7 +38,7 @@ function resolveOrganizationLogo(path?: string | null): string | null {
 }
 
 export default function Sidebar({ mobileNav, onClose }: SidebarProps) {
-  const { logout, user, organizationLogoVersion, organizationLogoPreview } = useAuth();
+  const { logout, user, organizationLogoVersion , organizationLogoPreview} = useAuth();
   const { t, language } = useLanguage();
   const navigate = useNavigate();
   const [logoFailed, setLogoFailed] = useState(false);
@@ -51,9 +51,9 @@ export default function Sidebar({ mobileNav, onClose }: SidebarProps) {
   const logoPath =
     user?.organization?.logo || user?.organizationLogo || null;
   const resolvedLogoUrl = resolveOrganizationLogo(logoPath);
-  const logoUrl = organizationLogoPreview ?? (resolvedLogoUrl
-    ? `${resolvedLogoUrl}${resolvedLogoUrl.includes("?") ? "&" : "?"}v=${organizationLogoVersion}`
-    : null);
+const logoUrl = organizationLogoPreview ?? (resolvedLogoUrl
+  ? `${resolvedLogoUrl}${resolvedLogoUrl.includes("?") ? "&" : "?"}v=${organizationLogoVersion}`
+  : null);
 
   useEffect(() => {
     setLogoFailed(false);

@@ -1,0 +1,42 @@
+We've updated the backend commitment change flow.
+
+**What's changed:**
+- If the new `EffectiveFrom` equals the existing commitment's start date, the backend **updates the same commitment** (preserves its ID).
+- If the date is later, the existing **CHANGE flow** remains unchanged (creates a new commitment).
+
+**Frontend impact:**
+- No endpoint or request body changes.
+- Preview-confirm flow remains the same.
+- The `confirm` response now has two possible structures:
+  - **UPDATE:** Returns `updatedCommitment`.
+  - **CHANGE:** Returns `previousCommitment` and `newCommitment`.
+
+Please update the confirmation response handling to support both:
+
+```typescript
+const commitment =
+  result.updatedCommitment ?? result.newCommitment;
+```
+
+Keep all existing frontend behavior unchanged otherwise. After confirmation, refresh the member's commitment and payment data to display the recalculated allocations.
+{
+  "previousCommitment": { "Id": 15 },
+  "newCommitment": { "Id": 16 },
+  "reallocatedAllocations": [],
+  "financialImpact": {}
+}
+
+{
+  "message": "Commitment updated successfully",
+  "updatedCommitment": { "Id": 15 },
+  "reallocatedAllocations": [],
+  "financialImpact": {}
+}
+
+
+`PATCH /members/:id/reopen`
+GET /api/members — newest first.
+
+GET /api/members?sort=asc — alphabetical A–Z.
+
+GET /api/members?sort=desc — alphabetical Z–A.

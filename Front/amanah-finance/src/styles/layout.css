@@ -727,7 +727,7 @@ td strong {
 }
 
 .members-table-panel {
-  padding: 0 10px;
+  padding: 0;
   overflow: hidden;
 }
 
@@ -9468,4 +9468,71 @@ table td.actions-column {
   color: #d45c65;
   background: rgba(212, 92, 101, 0.07);
   border: 1px solid rgba(212, 92, 101, 0.18);
+}
+.member-sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+  padding: 5px;
+  transition: color 0.2s ease;
+}
+
+.member-sort-button:hover {
+  color: #8064a2;
+}
+
+.member-sort-button svg {
+  color: #999;
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+
+.member-sort-button svg.sort-active {
+  color: #8064a2;
+}
+
+.members-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+
+.members-table thead th {
+  padding: 14px 7px;
+}
+
+.members-table th,
+.members-table td {
+  padding: 16px 24px;
+}
+
+.members-table th:first-child,
+.members-table td:first-child {
+  padding-right: 32px;
+}
+
+.members-table th:last-child,
+.members-table td:last-child {
+  padding-left: 32px;
+}
+
+
+.members-table-panel th,
+.members-table-panel td {
+  padding: 16px 24px;
+}
+
+.members-table-panel th:first-child,
+.members-table-panel td:first-child {
+  padding-right: 32px;
+}
+
+.members-table-panel th:last-child,
+.members-table-panel td:last-child {
+  padding-left: 32px;
 }

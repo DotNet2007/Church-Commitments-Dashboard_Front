@@ -465,8 +465,18 @@ const translations: Record<string, string> = {
     "تعذر تحميل تواريخ بداية الالتزام": "Failed to load commitment start dates",
   "تعذر تحميل تفاصيل الدفعة": "Failed to load payment details",
   "تعذر تحديث الدفعة": "Failed to update payment",
-  "تعذر حذف الدفعة": "Failed to delete payment"
-};
+  "تعذر حذف الدفعة": "Failed to delete payment",
+   "الأحدث أولاً": "Newest First",
+  "الاسم: أ - ي": "Name: A - Z",
+  "الاسم: ي - أ": "Name: Z - A",
+  "هل أنت متأكد من إغلاق العضو": "Are you sure you want to close member",
+  "هل أنت متأكد من إعادة تفعيل العضو": "Are you sure you want to reactivate member",
+   "هل أنت متأكد من ": "Are you sure you want to",
+    "إعادة تفعيل" : "reactivate" ,
+   " العضو " : "the member " , 
+
+
+}
 
 type LanguageContextValue = {
   language: Language;

@@ -28,10 +28,6 @@ export default function DashboardLayout() {
   const [paymentMemberId, setPaymentMemberId] = useState<number | undefined>();
   const [mobileNav, setMobileNav] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const openPayment = (memberId?: number) => {
-    setPaymentMemberId(memberId);
-    setPaymentModal(true);
-  };
   const [theme, setTheme] = useState<Theme>(() => {
     if (typeof window === "undefined") return "light";
 
@@ -134,9 +130,27 @@ const title = t(pageTitle);
     }
   }, []);
 
-  useEffect(() => {
-    void loadMembers();
-  }, [loadMembers]);
+  // Load members only on member pages, not on every page in the dashboard.
+  // useEffect(() => {
+  //   const isMembersPage =
+  //     location.pathname === "/members" ||
+  //     location.pathname.startsWith("/members/");
+
+  //   if (isMembersPage) {
+  //     void loadMembers();
+  //   }
+  // }, [location.pathname, loadMembers]);
+
+  // The payment modal needs the members list, so load it when the modal is opened.
+  const openPayment = async (memberId?: number) => {
+    setPaymentMemberId(memberId);
+
+    if (members.length === 0) {
+      await loadMembers();
+    }
+
+    setPaymentModal(true);
+  };
 
   const filteredMembers = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();

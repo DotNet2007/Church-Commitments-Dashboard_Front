@@ -2,14 +2,16 @@ import {
   Download,
   Plus,
   Search,
-  SlidersHorizontal,
   Pencil,
   Power,
   RotateCcw,
+  ArrowUpDown,
+  ArrowUpAZ,
+  ArrowDownAZ,
 } from "lucide-react";
 import PageTitle from "../../components/common/PageTitle";
-import type { MemberRecord } from "../../services/api/membersApi";
-
+import type { MemberRecord, MembersSort } from "../../services/api/membersApi";
+import { useState } from "react";
 import { useLanguage } from "../../context/LanguageContext";
 const money = (value: string | number, currencyLabel: string) =>
   `${Number(value).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${currencyLabel}`;
@@ -27,6 +29,8 @@ export default function MembersPage({
   setSearch,
   filter,
   setFilter,
+  sort,
+  setSort,
   loading,
   error,
   onAddPayment,
@@ -39,6 +43,8 @@ export default function MembersPage({
   setSearch: (s: string) => void;
   filter: string;
   setFilter: (s: string) => void;
+  sort: MembersSort | "newest";
+  setSort: (s: MembersSort | "newest") => void;
   loading: boolean;
   error: string | null;
   onAddPayment: () => void;
@@ -46,9 +52,19 @@ export default function MembersPage({
   onView: (member: MemberRecord) => void;
   onToggleStatus: (member: MemberRecord) => void;
 }) {
+  const [isAlphabetical, setIsAlphabetical] = useState(false);
   const { language, t } = useLanguage();
   const dateLocale = language === "ar" ? "ar-EG" : "en-US";
   const currencyLabel = t("ج.م");
+  const displayedMembers = isAlphabetical
+  ? [...members].sort((a, b) =>
+      a.FullName.localeCompare(
+        b.FullName,
+        language === "ar" ? "ar" : "en",
+        { sensitivity: "base" }
+      )
+    )
+  : members;
   return (
     <>
       <PageTitle
@@ -73,9 +89,22 @@ export default function MembersPage({
         </div>
 
         <div className="filter-row">
-          <SlidersHorizontal size={14} />
+          {/* <SlidersHorizontal size={14} /> */}
+          {/* <select
+            aria-label={t("ترتيب الأعضاء")}
+            value={sort}
+          onChange={(event) => {
+  setIsAlphabetical(false);
+  setSort(event.target.value as MembersSort | "newest");
+}}
+            className="filter-chip"
+          >
+           <option value="newest">{t("الأحدث أولاً")}</option>
+<option value="asc">{t("الاسم: أ - ي")}</option>
+<option value="desc">{t("الاسم: ي - أ")}</option>
+          </select> */}
 
-          {["الكل", "نشط", "مغلق"].map((item) => (
+          {[ "نشط","الكل", "مغلق"].map((item) => (
             <button
               key={item}
               className={`filter-chip ${filter === item ? "selected" : ""}`}
@@ -114,7 +143,34 @@ export default function MembersPage({
               <thead>
                 <tr>
                   {/* <th>المعرف</th> */}
-                  <th>اسم العضو</th>
+ <th>
+  <button
+    type="button"
+    onClick={() => {
+      setSort(
+        sort === "newest"
+          ? "asc"
+          : sort === "asc"
+            ? "desc"
+            : "newest"
+      );
+    }}
+    className="flex items-center gap-2"
+    title={
+      sort === "newest"
+        ? "الأحدث أولاً"
+        : sort === "asc"
+          ? "ترتيب تنازلي"
+          : "ترتيب الأحدث أولاً"
+    }
+  >
+    {t("اسم العضو")}
+
+    {sort === "newest" && <ArrowUpDown size={20} />}
+    {sort === "asc" && <ArrowUpAZ size={20} />}
+    {sort === "desc" && <ArrowDownAZ size={20} />}
+  </button>
+</th>
                   <th className="members-centered-cell">رقم الهاتف</th>
                   <th className="members-centered-cell">تاريخ بداية الالتزام</th>
                   <th className="members-centered-cell">قيمة الالتزام لكل فترة</th>
@@ -124,7 +180,7 @@ export default function MembersPage({
                 </tr>
               </thead>
               <tbody>
-                {members.map((member) => {
+               {displayedMembers.map((member) => {
                   const commitments = member.Commitments ?? [];
                   const today = new Date();
 

@@ -103,7 +103,7 @@ export interface CommitmentConfirmRequest
 }
 
 interface CommitmentConfirmBase {
-  message: string;
+  message?: string;
   reallocatedAllocations: unknown[];
   financialImpact: unknown;
 }

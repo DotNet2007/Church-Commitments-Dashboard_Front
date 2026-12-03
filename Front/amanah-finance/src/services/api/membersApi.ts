@@ -47,8 +47,13 @@ export interface UpdateMemberRequest {
 }
 
 
-export const getMembers = () =>
-  apiRequest<MemberRecord[]>("/members");
+export type MembersSort = "asc" | "desc";
+
+// Default API ordering is newest first; asc/desc request alphabetical ordering.
+export const getMembers = (sort?: MembersSort) =>
+  apiRequest<MemberRecord[]>(
+    sort ? `/members?sort=${sort}` : "/members",
+  );
 
 
 export const getMember = (id: number) =>
