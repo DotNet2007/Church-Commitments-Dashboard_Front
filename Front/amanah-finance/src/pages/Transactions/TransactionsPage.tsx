@@ -61,6 +61,67 @@ const money = (
 const dateLabel = (value: string, locale: string = getCurrentLocale()) =>
   new Date(value).toLocaleDateString(locale);
 const cents = (value: string | number) => Math.round(Number(value || 0) * 100);
+
+// Safely evaluates basic arithmetic expressions without using eval().
+function calculateExpression(expression: string): number | null {
+  const input = expression.replace(/\s/g, "");
+  if (!input) return 0;
+  if (!/^[\d.+\-*/()]+$/.test(input)) return null;
+
+  try {
+    const tokens = input.match(/\d*\.?\d+|[()+\-*/]/g);
+    if (!tokens || tokens.join("") !== input) return null;
+    let index = 0;
+
+    const parseExpression = (): number => {
+      let value = parseTerm();
+      while (tokens[index] === "+" || tokens[index] === "-") {
+        const operator = tokens[index++];
+        const right = parseTerm();
+        value = operator === "+" ? value + right : value - right;
+      }
+      return value;
+    };
+
+    const parseTerm = (): number => {
+      let value = parseFactor();
+      while (tokens[index] === "*" || tokens[index] === "/") {
+        const operator = tokens[index++];
+        const right = parseFactor();
+        if (operator === "/" && right === 0) throw new Error("Division by zero");
+        value = operator === "*" ? value * right : value / right;
+      }
+      return value;
+    };
+
+    const parseFactor = (): number => {
+      if (tokens[index] === "+") {
+        index++;
+        return parseFactor();
+      }
+      if (tokens[index] === "-") {
+        index++;
+        return -parseFactor();
+      }
+      if (tokens[index] === "(") {
+        index++;
+        const value = parseExpression();
+        if (tokens[index++] !== ")") throw new Error("Invalid expression");
+        return value;
+      }
+      const token = tokens[index++];
+      const value = Number(token);
+      if (!token || !Number.isFinite(value)) throw new Error("Invalid number");
+      return value;
+    };
+
+    const result = parseExpression();
+    if (index !== tokens.length || !Number.isFinite(result)) return null;
+    return Math.round((result + Number.EPSILON) * 100) / 100;
+  } catch {
+    return null;
+  }
+}
 const isExpense = (kind: Kind): kind is "expenses" => kind === "expenses";
 
 type FormState = {
@@ -96,6 +157,13 @@ const emptyForm = (): FormState => ({
 
 function initialForm(kind: Kind, record?: Transaction): FormState {
   const form = emptyForm();
+
+  // New revenue starts with Cash selected and a visible, editable cash amount.
+  if (!record && !isExpense(kind)) {
+    form.cash = "0.00";
+    form.bank = "0.00";
+  }
+
   if (!record) return form;
   form.date = record.TransactionDate.slice(0, 10);
   form.description = record.Description ?? "";
@@ -262,38 +330,111 @@ const direction = isEnglish ? "ltr" : "rtl";
       : true;
 
   useEffect(() => {
+    // Expenses retain their existing total-driven allocation behavior.
+    if (revenue) return;
     if (form.paymentMethod === "CASH")
-      setForm((current) => ({
-        ...current,
-        cash: current.total,
-        bank: "0",
-      }));
+      setForm((current) => ({ ...current, cash: current.total, bank: "0" }));
     if (form.paymentMethod === "BANK")
-      setForm((current) => ({
-        ...current,
-        cash: "0",
-        bank: current.total,
-      }));
-  }, [form.paymentMethod]);
+      setForm((current) => ({ ...current, cash: "0", bank: current.total }));
+  }, [form.paymentMethod, revenue]);
+
+  const updateRevenueAmount = (field: "cash" | "bank", value: string) => {
+    setForm((current) => {
+      const next = { ...current, [field]: value };
+      const cashValue =
+        next.paymentMethod === "BANK" ? 0 : calculateExpression(next.cash);
+      const bankValue =
+        next.paymentMethod === "CASH" ? 0 : calculateExpression(next.bank);
+      next.total =
+        cashValue !== null && bankValue !== null
+          ? (cashValue + bankValue).toFixed(2)
+          : "";
+      return next;
+    });
+  };
+
+  // Replace a completed expression with its calculated value when the field loses focus.
+  // Example: "10+10+10" becomes "30" while the total remains numeric.
+  const normalizeRevenueAmount = (field: "cash" | "bank") => {
+    setForm((current) => {
+      const expression = current[field].trim();
+      if (!expression) return current;
+
+      const calculated = calculateExpression(expression);
+      if (calculated === null) return current;
+
+      const normalizedValue = String(Number(calculated.toFixed(2)));
+      const next = { ...current, [field]: normalizedValue };
+      const cashValue =
+        next.paymentMethod === "BANK" ? 0 : calculateExpression(next.cash);
+      const bankValue =
+        next.paymentMethod === "CASH" ? 0 : calculateExpression(next.bank);
+
+      next.total =
+        cashValue !== null && bankValue !== null
+          ? (cashValue + bankValue).toFixed(2)
+          : "";
+
+      return next;
+    });
+  };
+
+  const changePaymentMethod = (method: PaymentMethod) => {
+    setForm((current) => {
+      const next = { ...current, paymentMethod: method };
+      if (method === "CASH") next.bank = "0";
+      if (method === "BANK") next.cash = "0";
+      const cashValue = method === "BANK" ? 0 : calculateExpression(next.cash);
+      const bankValue = method === "CASH" ? 0 : calculateExpression(next.bank);
+      next.total =
+        cashValue !== null && bankValue !== null
+          ? (cashValue + bankValue).toFixed(2)
+          : "";
+      return next;
+    });
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    const total = Number(form.total);
-  if (!form.date)
-  return setValidation(
-    isEnglish ? "Transaction date is required." : "تاريخ العملية مطلوب."
-  );
+    const revenueCash = revenue
+      ? form.paymentMethod === "BANK" ? 0 : calculateExpression(form.cash)
+      : Number(form.cash);
+    const revenueBank = revenue
+      ? form.paymentMethod === "CASH" ? 0 : calculateExpression(form.bank)
+      : Number(form.bank);
+    if (!form.date)
+      return setValidation(
+        isEnglish ? "Transaction date is required." : "تاريخ العملية مطلوب.",
+      );
 
-if (revenue && form.date > today())
-  return setValidation(
-    isEnglish
-      ? "Revenue cannot be recorded with a future date."
-      : "لا يمكن تسجيل إيراد بتاريخ مستقبلي."
-  );
+    if (revenue && form.date > today())
+      return setValidation(
+        isEnglish
+          ? "Revenue cannot be recorded with a future date."
+          : "لا يمكن تسجيل إيراد بتاريخ مستقبلي.",
+      );
+
+    if (revenue) {
+      if (revenueCash === null || revenueBank === null)
+        return setValidation(
+          isEnglish
+            ? "Please enter valid amounts. Use numbers and basic arithmetic operators only."
+            : "يرجى إدخال مبالغ صحيحة باستخدام الأرقام والعمليات الحسابية الأساسية فقط.",
+        );
+      if (revenueCash < 0 || revenueBank < 0)
+        return setValidation(
+          isEnglish ? "Amounts cannot be negative." : "لا يمكن أن تكون المبالغ سالبة.",
+        );
+    }
+
+    const total = revenue
+      ? Number(revenueCash) + Number(revenueBank)
+      : Number(form.total);
+
     if (
       !Number.isFinite(total) ||
       total <= 0 ||
-      !/^\d+(\.\d{1,2})?$/.test(form.total)
+      (!revenue && !/^\d+(\.\d{1,2})?$/.test(form.total))
     )
       return setValidation(
         isEnglish
@@ -307,9 +448,10 @@ if (revenue && form.date > today())
           : "الوصف يجب ألا يتجاوز 500 حرف.",
       );
     if (
-      cents(form.cash) < 0 ||
-      cents(form.bank) < 0 ||
-      cents(form.cash) + cents(form.bank) !== cents(total)
+      !revenue &&
+      (cents(form.cash) < 0 ||
+        cents(form.bank) < 0 ||
+        cents(form.cash) + cents(form.bank) !== cents(total))
     )
       return setValidation(
         isEnglish
@@ -329,7 +471,7 @@ if (revenue && form.date > today())
       if (form.transactionType === "INDIVIDUAL") {
         if (
           form.paymentMethod === "CASH" &&
-          (cents(form.cash) !== cents(total) || cents(form.bank) !== 0)
+          (cents(Number(revenueCash)) !== cents(total) || cents(Number(revenueBank)) !== 0)
         )
           return setValidation(
             isEnglish
@@ -338,7 +480,7 @@ if (revenue && form.date > today())
           );
         if (
           form.paymentMethod === "BANK" &&
-          (cents(form.bank) !== cents(total) || cents(form.cash) !== 0)
+          (cents(Number(revenueBank)) !== cents(total) || cents(Number(revenueCash)) !== 0)
         )
           return setValidation(
             isEnglish
@@ -411,7 +553,16 @@ if (revenue && form.date > today())
     setValidation("");
     setSubmitting(true);
     try {
-      await onSave(form);
+      await onSave(
+        revenue
+          ? {
+              ...form,
+              cash: Number(revenueCash).toFixed(2),
+              bank: Number(revenueBank).toFixed(2),
+              total: total.toFixed(2),
+            }
+          : form,
+      );
     } finally {
       setSubmitting(false);
     }
@@ -461,9 +612,9 @@ if (revenue && form.date > today())
           </button>
         </header>
         <form onSubmit={submit}>
-          <div className="transaction-form-grid">
+          <div className={`transaction-form-grid ${revenue ? "transaction-revenue-grid" : ""}`}>
             {revenue && (
-              <label className="transaction-field transaction-field-full">
+              <label className="transaction-field revenue-type-field">
                 <span>
                   {isEnglish ? "Revenue Type" : "نوع الإيراد"} <b>*</b>
                 </span>
@@ -564,6 +715,10 @@ if (revenue && form.date > today())
                   value={form.paymentMethod}
                   onChange={(e) => {
                     const method = e.target.value as PaymentMethod;
+                    if (revenue) {
+                      changePaymentMethod(method);
+                      return;
+                    }
                     const totalCents = cents(form.total);
                     const cashCents =
                       method === "BANK"
@@ -571,7 +726,6 @@ if (revenue && form.date > today())
                         : method === "CASH"
                           ? totalCents
                           : Math.min(cents(form.cash), totalCents);
-
                     setForm({
                       ...form,
                       paymentMethod: method,
@@ -585,38 +739,103 @@ if (revenue && form.date > today())
                   <option value="SPLIT">{isEnglish ? "Cash + Bank" : "نقدي + بنك"}</option>
                 </select>
               </label>
-            <label className="transaction-field">
-              <span>
-                {isEnglish ? "Total Amount (EGP)" : "إجمالي المبلغ (ج.م)"} <b>*</b>
-              </span>
-              <input
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={form.total}
-                onChange={(e) => {
-                  const totalValue = e.target.value;
-                  setForm((current) => ({
-                    ...current,
-                    total: totalValue,
-                    ...(current.paymentMethod === "CASH"
-                      ? { cash: totalValue, bank: "0" }
-                      : {}),
-                    ...(current.paymentMethod === "BANK"
-                      ? { cash: "0", bank: totalValue }
-                      : {}),
-                    ...(current.paymentMethod === "SPLIT"
-                      ? {
-                          bank: (
-                            Math.max(0, cents(totalValue) - cents(current.cash)) / 100
-                          ).toFixed(2),
-                        }
-                      : {}),
-                  }));
-                }}
-                placeholder="0.00"
-              />
-            </label>
+            {revenue && (
+              <>
+                <label className="transaction-field">
+                  <span>{isEnglish ? "Cash Amount" : "المبلغ النقدي"} <b>*</b></span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={form.cash}
+                    disabled={form.paymentMethod === "BANK"}
+                    autoFocus={form.paymentMethod === "CASH"}
+                    aria-label={isEnglish ? "Cash Amount" : "المبلغ النقدي"}
+                    className={
+                      form.paymentMethod === "BANK"
+                        ? "transaction-amount-input is-disabled"
+                        : "transaction-amount-input is-enabled"
+                    }
+                    style={
+                      form.paymentMethod === "BANK"
+                        ? { opacity: 0.55, cursor: "not-allowed" }
+                        : {
+                            opacity: 1,
+                            cursor: "text",
+                            backgroundColor: "#ffffff",
+                            borderColor: "#9b82c4",
+                            color: "#554a61",
+                          }
+                    }
+                    placeholder="0.00"
+                    onChange={(e) => updateRevenueAmount("cash", e.target.value)}
+                    onBlur={() => normalizeRevenueAmount("cash")}
+                  />
+                </label>
+                <label className="transaction-field">
+                  <span>{isEnglish ? "Bank Amount" : "المبلغ البنكي"} <b>*</b></span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={form.bank}
+                    disabled={form.paymentMethod === "CASH"}
+                    aria-label={isEnglish ? "Bank Amount" : "المبلغ البنكي"}
+                    className={
+                      form.paymentMethod === "CASH"
+                        ? "transaction-amount-input is-disabled"
+                        : "transaction-amount-input is-enabled"
+                    }
+                    style={
+                      form.paymentMethod === "CASH"
+                        ? { opacity: 0.55, cursor: "not-allowed" }
+                        : {
+                            opacity: 1,
+                            cursor: "text",
+                            backgroundColor: "#ffffff",
+                            borderColor: "#9b82c4",
+                            color: "#554a61",
+                          }
+                    }
+                    placeholder="0.00"
+                    onChange={(e) => updateRevenueAmount("bank", e.target.value)}
+                    onBlur={() => normalizeRevenueAmount("bank")}
+                  />
+                </label>
+              </>
+            )}
+            {!revenue && (
+              <label className="transaction-field">
+                <span>
+                  {isEnglish ? "Total Amount (EGP)" : "إجمالي المبلغ (ج.م)"} <b>*</b>
+                </span>
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={form.total}
+                  onChange={(e) => {
+                    const totalValue = e.target.value;
+                    setForm((current) => ({
+                      ...current,
+                      total: totalValue,
+                      ...(current.paymentMethod === "CASH"
+                        ? { cash: totalValue, bank: "0" }
+                        : {}),
+                      ...(current.paymentMethod === "BANK"
+                        ? { cash: "0", bank: totalValue }
+                        : {}),
+                      ...(current.paymentMethod === "SPLIT"
+                        ? {
+                            bank: (
+                              Math.max(0, cents(totalValue) - cents(current.cash)) / 100
+                            ).toFixed(2),
+                          }
+                        : {}),
+                    }));
+                  }}
+                  placeholder="0.00"
+                />
+              </label>
+            )}
          
             {revenue && form.transactionType === "INDIVIDUAL" && (
               <label className="transaction-field">
@@ -675,7 +894,7 @@ if (revenue && form.date > today())
               </label>
             )}
             <label className="transaction-field transaction-field-full">
-              <span>الوصف</span>
+              <span>{isEnglish ? "Description" : "الوصف"}</span>
               <textarea
                 rows={3}
                 maxLength={500}
@@ -687,9 +906,17 @@ if (revenue && form.date > today())
               />
               <small>{form.description.length}/500</small>
             </label>
+            {revenue && (
+              <div className="transaction-revenue-total transaction-field-full">
+                <span>{isEnglish ? "Total Amount" : "إجمالي المبلغ"}</span>
+                <strong>
+                  {money(form.total || 0)} {isEnglish ? "EGP" : "ج.م"}
+                </strong>
+              </div>
+            )}
           </div>
-          {form.paymentMethod === "SPLIT" && (
-            <PaymentFields form={form} setForm={setForm} revenue={revenue} />
+          {!revenue && form.paymentMethod === "SPLIT" && (
+            <PaymentFields form={form} setForm={setForm} revenue={false} />
           )}
           {validation && <p className="transaction-validation">{validation}</p>}
           <footer className="transaction-modal-actions">
@@ -1528,3 +1755,5 @@ export default function TransactionsPage({ kind }: { kind: Kind }) {
     </>
   );
 }
+
+

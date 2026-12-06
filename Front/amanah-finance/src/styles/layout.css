@@ -9536,3 +9536,59 @@ table td.actions-column {
 .members-table-panel td:last-child {
   padding-left: 32px;
 }
+
+.transaction-revenue-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 14px;
+}
+
+.transaction-revenue-grid .revenue-type-field {
+  grid-column: span 1;
+}
+
+.transaction-revenue-grid .transaction-field-full {
+  grid-column: 1 / -1;
+}
+
+.transaction-revenue-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px;
+  margin-top: 18px;
+  border-radius: 12px;
+  background: #f0eaf7;
+  border: 1px solid #e8e0f0;
+}
+
+.transaction-revenue-total span {
+  font-size: 16px;
+  font-weight: 700;
+  color: #554a61;
+}
+
+.transaction-revenue-total strong {
+  font-size: 22px;
+  color: #7659a2;
+}
+
+.transaction-field input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .transaction-revenue-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .transaction-revenue-grid .transaction-field-full {
+    grid-column: auto;
+  }
+
+  .transaction-revenue-total {
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+}
